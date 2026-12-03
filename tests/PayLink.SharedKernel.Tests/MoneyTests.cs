@@ -95,4 +95,18 @@ public class MoneyTests
         Assert.Equal(0.00m, (Money.Zero * 0.40m).Amount);
     }
 
+    [Fact]
+    public void Sum_LedgerEntries_ReturnsBalance()
+    {
+        var entries = new[] { Money.Of(100.00m), Money.Of(50.00m), Money.Of(-30.00m) };
+
+        Assert.Equal(120.00m, Money.Sum(entries).Amount);
+    }
+
+    [Fact]
+    public void Sum_NoEntries_ReturnsZero()
+    {
+        Assert.Equal(Money.Zero, Money.Sum(Array.Empty<Money>()));
+    }
+
 }

@@ -18,4 +18,9 @@ public readonly record struct Money : IComparable<Money>
     public static bool operator <=(Money a, Money b) => a.CompareTo(b) <= 0;
     public static bool operator >=(Money a, Money b) => a.CompareTo(b) >= 0;
 
+    public static Money Sum(IEnumerable<Money> values)
+    {
+        throw new NotImplementedException();
+    }
+
 }
