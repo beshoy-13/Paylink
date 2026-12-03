@@ -11,9 +11,9 @@ public readonly record struct Money : IComparable<Money>
     public static Money operator -(Money a) => new(-a.Amount);
 
     public int CompareTo(Money other) => Amount.CompareTo(other.Amount);
-    public static bool operator <(Money a, Money b) => throw new NotImplementedException();
-    public static bool operator >(Money a, Money b) => throw new NotImplementedException();
-    public static bool operator <=(Money a, Money b) => throw new NotImplementedException();
-    public static bool operator >=(Money a, Money b) => throw new NotImplementedException();
+    public static bool operator <(Money a, Money b) => a.CompareTo(b) < 0;
+    public static bool operator >(Money a, Money b) => a.CompareTo(b) > 0;
+    public static bool operator <=(Money a, Money b) => a.CompareTo(b) <= 0;
+    public static bool operator >=(Money a, Money b) => a.CompareTo(b) >= 0;
 
 }
