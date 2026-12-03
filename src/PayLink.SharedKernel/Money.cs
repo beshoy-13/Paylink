@@ -6,18 +6,8 @@ public readonly record struct Money
     private Money(decimal amount)  => Amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
     public static Money Of(decimal amount) => new Money(amount);
 
-    public static Money operator +(Money a, Money b)
-    {
-        return new(a.Amount + b.Amount);
-    }
-
-    public static Money operator -(Money a, Money b)
-    {
-        return new(a.Amount - b.Amount);
-    }
-
-    public static Money operator -(Money a)
-    {
-        return new(-a.Amount);
-    }
+    public static Money operator +(Money a, Money b) => new(a.Amount + b.Amount);
+    public static Money operator -(Money a, Money b) => new(a.Amount - b.Amount);
+    public static Money operator -(Money a) => new(-a.Amount);
+ 
 }
