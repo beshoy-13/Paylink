@@ -1,4 +1,4 @@
-using Paylink.SharedKernel;
+using PayLink.SharedKernel;
 namespace PayLink.SharedKernel.Tests;
 
 public class MoneyTests
@@ -20,4 +20,29 @@ public class MoneyTests
         Assert.Equal(80.01m, money.Amount);
 
     }
+
+    [Fact]
+    public void Add_TwoAmounts_ReturnsExactSum()
+    {
+        var result = Money.Of(0.10m) + Money.Of(0.20m);
+
+        Assert.Equal(0.30m, result.Amount);
+    }
+
+    [Fact]
+    public void Subtract_LargerFromSmaller_ReturnsNegativeMoney()
+    {
+        var result = Money.Of(30.00m) - Money.Of(100.00m);
+
+        Assert.Equal(-70.00m, result.Amount);
+    }
+
+    [Fact]
+    public void Negate_PositiveAmount_ReturnsNegativeAmount()
+    {
+        Assert.Equal(-30.00m, (-Money.Of(30.00m)).Amount);
+    }
+
+
+
 }
