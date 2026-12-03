@@ -20,7 +20,9 @@ public readonly record struct Money : IComparable<Money>
 
     public static Money Sum(IEnumerable<Money> values)
     {
-        throw new NotImplementedException();
+        var total = Zero;
+        foreach (var value in values) total += value;
+        return total;
     }
 
 }
