@@ -43,6 +43,25 @@ public class MoneyTests
         Assert.Equal(-30.00m, (-Money.Of(30.00m)).Amount);
     }
 
+    [Fact]
+    public void GreaterOrEqual_AvailableCoversTotal_IsTrue()
+    {
+        Assert.True(Money.Of(500.00m) >= Money.Of(352.50m));
+    }
+
+    [Fact]
+    public void LessOrEqual_ExactlyAtMaximum_IsTrue()
+    {
+        Assert.True(Money.Of(10000.00m) <= Money.Of(10000.00m));
+    }
+
+    [Fact]
+    public void LessOrEqual_OneCentOverMaximum_IsFalse()
+    {
+        Assert.False(Money.Of(10000.01m) <= Money.Of(10000.00m));
+    }
+
+
 
 
 }
