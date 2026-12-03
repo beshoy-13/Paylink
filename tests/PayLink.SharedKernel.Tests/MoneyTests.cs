@@ -61,6 +61,18 @@ public class MoneyTests
         Assert.False(Money.Of(10000.01m) <= Money.Of(10000.00m));
     }
 
+    [Fact]
+    public void Zero_HasAmountZero()
+    {
+        Assert.Equal(0.00m, Money.Zero.Amount);
+    }
+
+    [Fact]
+    public void Default_IsEqualToZero()
+    {
+        Assert.Equal(Money.Zero, default(Money));
+    }
+
 
 
 
