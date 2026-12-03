@@ -62,6 +62,18 @@ public class MoneyTests
     }
 
     [Fact]
+    public void LessThan_SmallerAmount_IsTrue()
+    {
+        Assert.True(Money.Of(4.99m) < Money.Of(5.00m));
+    }
+
+    [Fact]
+    public void GreaterThan_OneCentOverMaximum_IsTrue()
+    {
+        Assert.True(Money.Of(10000.01m) > Money.Of(10000.00m));
+    }
+
+    [Fact]
     public void Zero_HasAmountZero()
     {
         Assert.Equal(0.00m, Money.Zero.Amount);
@@ -109,4 +121,9 @@ public class MoneyTests
         Assert.Equal(Money.Zero, Money.Sum(Array.Empty<Money>()));
     }
 
+    [Fact]
+    public void Equality_SameValueDifferentScale_AreEqual()
+    {
+        Assert.Equal(Money.Of(50.1m), Money.Of(50.10m));
+    }
 }
