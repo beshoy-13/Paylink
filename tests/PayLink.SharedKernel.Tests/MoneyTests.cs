@@ -73,7 +73,26 @@ public class MoneyTests
         Assert.Equal(Money.Zero, default(Money));
     }
 
+    [Fact]
+    public void Multiply_FeeByCommissionRate_ReturnsCommission()
+    {
+        var commission = Money.Of(2.50m) * 0.40m;
 
+        Assert.Equal(1.00m, commission.Amount);
+    }
 
+    [Fact]
+    public void Multiply_ResultNeedsRounding_RoundsToTwoDecimals()
+    {
+        var commission = Money.Of(0.03m) * 0.40m;   // 0.012
+
+        Assert.Equal(0.01m, commission.Amount);
+    }
+
+    [Fact]
+    public void Multiply_ZeroFee_ReturnsZeroCommission()
+    {
+        Assert.Equal(0.00m, (Money.Zero * 0.40m).Amount);
+    }
 
 }
