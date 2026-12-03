@@ -8,16 +8,16 @@ public readonly record struct Money
 
     public static Money operator +(Money a, Money b)
     {
-        throw new NotImplementedException();
+        return new(a.Amount + b.Amount);
     }
 
     public static Money operator -(Money a, Money b)
     {
-        throw new NotImplementedException();
+        return new(a.Amount - b.Amount);
     }
 
     public static Money operator -(Money a)
     {
-        throw new NotImplementedException();
+        return new(-a.Amount);
     }
 }
