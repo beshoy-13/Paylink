@@ -9,7 +9,7 @@ public class MoneyTests
         var money = Money.Of(50.1m);
 
         Assert.Equal(50.1m, money.Amount);
-        
+
     }
 
     [Fact]
