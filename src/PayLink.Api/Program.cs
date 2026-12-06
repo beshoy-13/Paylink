@@ -1,5 +1,5 @@
-using PayLink.Infrastructure;
 using PayLink.Api.Infrastructure;
+using PayLink.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
