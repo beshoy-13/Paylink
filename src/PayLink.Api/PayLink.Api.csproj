@@ -20,6 +20,7 @@
     <ProjectReference Include="..\PayLink.Notifications\PayLink.Notifications.csproj" />
     <ProjectReference Include="..\PayLink.Fraud\PayLink.Fraud.csproj" />
     <ProjectReference Include="..\PayLink.Reconciliation\PayLink.Reconciliation.csproj" />
+    <ProjectReference Include="..\PayLink.Infrastructure\PayLink.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

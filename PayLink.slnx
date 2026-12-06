@@ -6,6 +6,7 @@
     <Project Path="src/PayLink.Catalog/PayLink.Catalog.csproj" />
     <Project Path="src/PayLink.Fees/PayLink.Fees.csproj" />
     <Project Path="src/PayLink.Fraud/PayLink.Fraud.csproj" />
+    <Project Path="src/PayLink.Infrastructure/PayLink.Infrastructure.csproj" />
     <Project Path="src/PayLink.Notifications/PayLink.Notifications.csproj" />
     <Project Path="src/PayLink.Payments/PayLink.Payments.csproj" />
     <Project Path="src/PayLink.Reconciliation/PayLink.Reconciliation.csproj" />
