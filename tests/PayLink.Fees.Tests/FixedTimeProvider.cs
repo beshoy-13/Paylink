@@ -1,5 +1,7 @@
 namespace PayLink.Fees.Tests;
 
+using PayLink.SharedKernel;
+
 // A frozen clock. TimeProvider is the built-in .NET abstraction for "what time is it",
 // so production code never calls DateTime.Now and tests control time completely.
 internal sealed class FixedTimeProvider : TimeProvider
