@@ -9,9 +9,9 @@ public sealed class FixedFeeStrategy : IFeeStrategy
     {
         ArgumentOutOfRangeException.ThrowIfNegative(fee, nameof(fee));
 
-        if (!(value == Math.Round(fee, 2, MidpointRounding.AwayFromZero)))
+        if (!(fee == Math.Round(fee, 2, MidpointRounding.AwayFromZero)))
         {
-            throw new ArgumentException("A money value must have at most 2 decimal places.", parameterName);
+            throw new ArgumentException("A money value must have at most 2 decimal places.", nameof(fee));
         }
 
         _fee = fee;
