@@ -7,11 +7,13 @@ public sealed class FixedFeeStrategy : IFeeStrategy
 
     public FixedFeeStrategy(decimal fee)
     {
-        throw new NotImplementedException();
+        FeeMath.ThrowIfNotMoney(fee, nameof(fee));
+        _fee = fee;
     }
 
     public decimal Calculate(decimal amount)
     {
-        throw new NotImplementedException();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
+        return _fee;
     }
 }
