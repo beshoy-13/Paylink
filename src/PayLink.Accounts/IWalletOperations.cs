@@ -28,6 +28,6 @@ public interface IWalletOperations
     // Same topUpId repeated: Succeeded, and the wallet is not credited twice.
     // Amount zero or negative: InvalidAmount.
     Task<WalletResult> TopUpAsync(
-        Guid topUpId, Guid walletId, Money amount, TopUpMethod method, 
+        Guid topUpId, Guid walletId, Money amount, TopUpMethod method,
         Guid? agentId, string? reference);
 }

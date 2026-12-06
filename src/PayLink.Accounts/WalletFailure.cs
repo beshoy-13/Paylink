@@ -5,7 +5,7 @@ public enum WalletFailure
 {
     None,
     InsufficientFunds,
-    WalletNotFound, 
+    WalletNotFound,
     HoldNotFound,
     HoldAlreadyReleased,
     HoldAlreadyCompleted,
