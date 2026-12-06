@@ -60,17 +60,22 @@ public class FeeCalculatorTests
         Assert.Equal(expectedCommission, CreateCalculator().CalculateAgentCommission(fee));
     }
 
+    [Trait("Requirement", "US-23")]
     [Fact]
     public void Rejects_a_negative_fee_when_calculating_the_commission()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => CreateCalculator().CalculateAgentCommission(-0.01m));
     }
 
+    [Trait("Requirement", "US-23")]
+
     [Fact]
     public void Rejects_a_commission_rate_above_one()
     {
         Assert.ThrowsAny<ArgumentException>(() => new FeeCalculator(new FakeFeeStrategyResolver(), 40m));
     }
+
+    [Trait("Requirement", "US-23")]
 
     [Fact]
     public void Rejects_a_negative_commission_rate()
