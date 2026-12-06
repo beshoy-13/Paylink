@@ -20,9 +20,9 @@ This document records the confirmed architecture and technology decisions for th
 
 ## Architectural Approach
 
-PayLink will use a **modular monolith** organized according to **Clean Architecture principles**. The application is deployed as one backend while the source code is divided into modules with clear responsibilities and boundaries.
+PayLink will use **Hexagonal Architecture (Ports and Adapters)** within a **modular monolith**. The application is deployed as one backend while the source code is divided into modules with clear responsibilities and boundaries. Each module owns the interfaces (ports) that express what it needs; the API, persistence, and external-system integrations act as adapters around the business logic. Dependencies point inward, so business rules do not depend on frameworks or infrastructure.
 
-This approach is appropriate for the current project stage because it provides explicit separation and maintainability without the operational complexity of a distributed microservices system. Modules may interact through well-defined interfaces and internal events where appropriate. Business logic remains independent from framework and infrastructure concerns.
+The presentation, application, domain, and infrastructure layers shown in the architecture diagram describe where responsibilities sit within this hexagonal design; they are not separate deployable services. This approach provides explicit separation and maintainability without the operational complexity of a distributed microservices system. Modules may interact through well-defined interfaces and internal events where appropriate.
 
 The design also allows modules with more independent operational needs, particularly Notifications and Reconciliation, to be extracted into separate services later if necessary. Extraction should be based on future technical need rather than introduced prematurely.
 

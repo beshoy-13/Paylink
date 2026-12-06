@@ -190,8 +190,11 @@ note right of backend
 end note
 
 note right of domainLayer
-  Dependency direction points inward:
-  Presentation -> Application -> Domain.
+  Hexagonal Architecture (Ports and Adapters):
+  module-owned interfaces are ports.
+  The API is an inbound adapter; persistence
+  and external integrations are outbound adapters.
+  Dependencies point inward toward the domain.
   Domain does not depend on Infrastructure
   or Presentation.
 end note
