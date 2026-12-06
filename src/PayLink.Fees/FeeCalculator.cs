@@ -1,5 +1,8 @@
 namespace PayLink.Fees;
 
+using PayLink.SharedKernel;
+
+
 /// <summary>The module's implementation of <see cref="IFeeCalculation"/>.</summary>
 public sealed class FeeCalculator : IFeeCalculation
 {
@@ -17,19 +20,22 @@ public sealed class FeeCalculator : IFeeCalculation
         _agentCommissionRate = agentCommissionRate;
     }
 
-    public decimal CalculateFee(Guid billerServiceId, decimal amount)
+    public Money CalculateFee(Guid billerServiceId, Money amount)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
+        if (amount <= Money.Zero)
+            throw new ArgumentOutOfRangeException(nameof(amount));
 
-        IFeeStrategy strategy = _resolver.Resolve(billerServiceId) ?? throw new FeeRuleNotFoundException(billerServiceId);
+        IFeeStrategy strategy = _resolver.Resolve(billerServiceId)
+            ?? throw new FeeRuleNotFoundException(billerServiceId);
 
         return strategy.Calculate(amount);
     }
 
-    public decimal CalculateAgentCommission(decimal fee)
+    public Money CalculateAgentCommission(Money fee)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(fee);
+        if (fee < Money.Zero)
+            throw new ArgumentOutOfRangeException(nameof(fee));
 
-        return FeeMath.Round(fee * _agentCommissionRate);
+        return fee * _agentCommissionRate;
     }
 }

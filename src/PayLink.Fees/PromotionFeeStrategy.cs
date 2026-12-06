@@ -1,9 +1,10 @@
 namespace PayLink.Fees;
 
+using PayLink.SharedKernel;
+
 /// <summary>
-/// Makes the fee 0.00 between two dates (both inclusive, as Cairo calendar days) and otherwise
-/// delegates to the regular strategy. It wraps another strategy instead of replacing it, so the
-/// promotion can sit on top of any rule and be removed without touching that rule.
+/// Makes the fee zero between two dates (both inclusive, as Cairo calendar days).
+/// Otherwise delegates to the regular strategy.
 /// </summary>
 public sealed class PromotionFeeStrategy : IFeeStrategy
 {
@@ -13,16 +14,21 @@ public sealed class PromotionFeeStrategy : IFeeStrategy
     private readonly TimeProvider _clock;
     private readonly TimeZoneInfo _zone;
 
-    public PromotionFeeStrategy(IFeeStrategy regular, DateOnly start, DateOnly end, TimeProvider clock, TimeZoneInfo zone)
+    public PromotionFeeStrategy(
+        IFeeStrategy regular,
+        DateOnly start,
+        DateOnly end,
+        TimeProvider clock,
+        TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(regular);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(zone);
 
         if (end < start)
-        {
-            throw new ArgumentException("The promotion end date must not be before its start date.", nameof(end));
-        }
+            throw new ArgumentException(
+                "The promotion end date must not be before its start date.",
+                nameof(end));
 
         _regular = regular;
         _start = start;
@@ -31,13 +37,16 @@ public sealed class PromotionFeeStrategy : IFeeStrategy
         _zone = zone;
     }
 
-    public decimal Calculate(decimal amount)
+    public Money Calculate(Money amount)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
+        if (amount <= Money.Zero)
+            throw new ArgumentOutOfRangeException(nameof(amount));
 
-        DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_clock.GetUtcNow(), _zone).DateTime);
+        DateOnly today = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(_clock.GetUtcNow(), _zone).DateTime);
+
         bool isActive = today >= _start && today <= _end;
 
-        return isActive ? 0.00m : _regular.Calculate(amount);
+        return isActive ? Money.Zero : _regular.Calculate(amount);
     }
 }

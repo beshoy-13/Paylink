@@ -1,19 +1,25 @@
 namespace PayLink.Fees;
 
+using PayLink.SharedKernel;
+
 /// <summary>The same fee for every amount (electricity and water: 2.50 EGP).</summary>
 public sealed class FixedFeeStrategy : IFeeStrategy
 {
-    private readonly decimal _fee;
+    private readonly Money _fee;
 
-    public FixedFeeStrategy(decimal fee)
+    public FixedFeeStrategy(Money fee)
     {
-        FeeMath.ThrowIfNotMoney(fee, nameof(fee));
+        if (fee < Money.Zero)
+            throw new ArgumentOutOfRangeException(nameof(fee));
+
         _fee = fee;
     }
 
-    public decimal Calculate(decimal amount)
+    public Money Calculate(Money amount)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
+        if (amount <= Money.Zero)
+            throw new ArgumentOutOfRangeException(nameof(amount));
+
         return _fee;
     }
 }
