@@ -7,7 +7,13 @@ public sealed class FixedFeeStrategy : IFeeStrategy
 
     public FixedFeeStrategy(decimal fee)
     {
-        FeeMath.ThrowIfNotMoney(fee, nameof(fee));
+        ArgumentOutOfRangeException.ThrowIfNegative(fee, nameof(fee));
+
+        if (!HasAtMostTwoDecimals(value))
+        {
+            throw new ArgumentException("A money value must have at most 2 decimal places.", parameterName);
+        }
+
         _fee = fee;
     }
 
