@@ -14,14 +14,14 @@ public class LedgerEntry
     public string? Description { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    private LedgerEntry() {}
-    public LedgerEntry( 
-        Guid walletId,  
-        Money amount, 
+    private LedgerEntry() { }
+    public LedgerEntry(
+        Guid walletId,
+        Money amount,
         LedgerEntryType entryType,
         DateTimeOffset createdAt,
-        Guid? topUpId = null, 
-        Guid? paymentId = null, 
+        Guid? topUpId = null,
+        Guid? paymentId = null,
         Guid? refundRequestId = null,
         string? description = null)
     {

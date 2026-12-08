@@ -19,7 +19,7 @@ public class BalanceCalculationsTests
     [Fact]
     public void TopUp_SingleTopUp_AvailableIncreaseByAmount()
     {
-        var entries = new[] {TestEntries.Of(200.00m, LedgerEntryType.TopUp)};
+        var entries = new[] { TestEntries.Of(200.00m, LedgerEntryType.TopUp) };
 
         var balances = BalanceCalculator.Calculate(entries);
 
