@@ -19,7 +19,7 @@ public class BalanceCalculationsTests
     [Fact]
     public void TopUp_SingleTopUp_AvailableIncreaseByAmount()
     {
-        var entries = new[] {new LedgerEntry(Money.Of(200.00m), LedgerEntryType.TopUp)};
+        var entries = new[] {TestEntries.Of(200.00m, LedgerEntryType.TopUp)};
 
         var balances = BalanceCalculator.Calculate(entries);
 
@@ -32,8 +32,8 @@ public class BalanceCalculationsTests
     {
         var entries = new[]
         {
-            new LedgerEntry(Money.Of(200.00m), LedgerEntryType.TopUp),
-            new LedgerEntry(Money.Of(150.03m), LedgerEntryType.AgentCashDebit)
+            TestEntries.Of(200.00m, LedgerEntryType.TopUp),
+            TestEntries.Of(150.03m, LedgerEntryType.AgentCashDebit)
         };
 
         var balances = BalanceCalculator.Calculate(entries);
@@ -48,8 +48,8 @@ public class BalanceCalculationsTests
     {
         var entries = new[]
         {
-            new LedgerEntry(Money.Of(500.00m), LedgerEntryType.TopUp),
-            new LedgerEntry(Money.Of(180.00m), LedgerEntryType.Hold)
+            TestEntries.Of(500.00m, LedgerEntryType.TopUp),
+            TestEntries.Of(180.00m, LedgerEntryType.Hold)
         };
 
         var balances = BalanceCalculator.Calculate(entries);
@@ -63,9 +63,9 @@ public class BalanceCalculationsTests
     {
         var entries = new[]
         {
-            new LedgerEntry(Money.Of(500.00m), LedgerEntryType.TopUp),
-            new LedgerEntry(Money.Of(180.00m), LedgerEntryType.Hold),
-            new LedgerEntry(Money.Of(180.00m), LedgerEntryType.Release)
+            TestEntries.Of(500.00m, LedgerEntryType.TopUp),
+            TestEntries.Of(180.00m, LedgerEntryType.Hold),
+            TestEntries.Of(180.00m, LedgerEntryType.Release)
         };
 
         var balances = BalanceCalculator.Calculate(entries);
@@ -79,9 +79,9 @@ public class BalanceCalculationsTests
     {
         var entries = new[]
         {
-            new LedgerEntry(Money.Of(500.00m), LedgerEntryType.TopUp),
-            new LedgerEntry(Money.Of(352.50m), LedgerEntryType.Hold),
-            new LedgerEntry(Money.Of(352.50m), LedgerEntryType.FinalCharge)
+            TestEntries.Of(500.00m, LedgerEntryType.TopUp),
+            TestEntries.Of(352.50m, LedgerEntryType.Hold),
+            TestEntries.Of(352.50m, LedgerEntryType.FinalCharge)
         };
 
         var balances = BalanceCalculator.Calculate(entries);
@@ -95,7 +95,7 @@ public class BalanceCalculationsTests
     {
         var entries = new[]
         {
-            new LedgerEntry(Money.Of(2.50m), LedgerEntryType.FeeIncome)
+            TestEntries.Of(2.50m, LedgerEntryType.FeeIncome)
         };
 
         var balances = BalanceCalculator.Calculate(entries);
@@ -109,7 +109,7 @@ public class BalanceCalculationsTests
     {
         var entries = new[]
         {
-            new LedgerEntry(Money.Of(1.00m), LedgerEntryType.Commission)
+            TestEntries.Of(1.00m, LedgerEntryType.Commission)
         };
 
         var balances = BalanceCalculator.Calculate(entries);
@@ -123,12 +123,12 @@ public class BalanceCalculationsTests
     {
         var entries = new[]
         {
-            new LedgerEntry(Money.Of(1000.00m), LedgerEntryType.TopUp),
-            new LedgerEntry(Money.Of(352.50m), LedgerEntryType.Hold),
-            new LedgerEntry(Money.Of(352.50m), LedgerEntryType.FinalCharge),
-            new LedgerEntry(Money.Of(200.00m), LedgerEntryType.Hold),
-            new LedgerEntry(Money.Of(200.00m), LedgerEntryType.Release),
-            new LedgerEntry(Money.Of(120.00m), LedgerEntryType.Hold)
+            TestEntries.Of(1000.00m, LedgerEntryType.TopUp),
+            TestEntries.Of(352.50m, LedgerEntryType.Hold),
+            TestEntries.Of(352.50m, LedgerEntryType.FinalCharge),
+            TestEntries.Of(200.00m, LedgerEntryType.Hold),
+            TestEntries.Of(200.00m, LedgerEntryType.Release),
+            TestEntries.Of(120.00m, LedgerEntryType.Hold)
         };
 
         var balances = BalanceCalculator.Calculate(entries);
@@ -140,7 +140,7 @@ public class BalanceCalculationsTests
     [Fact]
     public void Calculate_UnknownEntryType_Throws()
     {
-        var entries = new[] { new LedgerEntry(Money.Of(10.00m), (LedgerEntryType)999) };
+        var entries = new[] { TestEntries.Of(10.00m, (LedgerEntryType)999) };
 
         Assert.Throws<ArgumentOutOfRangeException>(() => BalanceCalculator.Calculate(entries));
     }
@@ -148,8 +148,8 @@ public class BalanceCalculationsTests
     [Fact]
     public void Calculate_SameEntriesInDifferentOrder_GiveSameBalances()
     {
-        var a = new LedgerEntry(Money.Of(1000.00m), LedgerEntryType.TopUp);
-        var b = new LedgerEntry(Money.Of(352.50m), LedgerEntryType.Hold);
+        var a = TestEntries.Of(1000.00m, LedgerEntryType.TopUp);
+        var b = TestEntries.Of(352.50m, LedgerEntryType.Hold);
 
         var forward = BalanceCalculator.Calculate([a, b]);
         var backward = BalanceCalculator.Calculate([b, a]);
