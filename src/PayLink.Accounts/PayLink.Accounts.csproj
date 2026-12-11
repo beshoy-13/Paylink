@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PayLink.SharedKernel\PayLink.SharedKernel.csproj" />
+    <InternalsVisibleTo Include="PayLink.Accounts.Tests" />
   </ItemGroup>
 
   <PropertyGroup>
