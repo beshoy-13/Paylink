@@ -14,13 +14,17 @@ services:
       retries: 10
     volumes:
       - pgdata:/var/lib/postgresql/data
+  electroco:
+    build: ./mocks/ElectroCo
+    ports:
+      - "5101:8080"
   api:
     build: .
     depends_on:
       db:
         condition: service_healthy
     environment:
-      ConnectionStrings__Default: >-
+      ConnectionStrings__PayLink: >-
         Host=db;Database=paylink;Username=paylink;Password=${DB_PASSWORD:-paylink_dev}
     ports:
       - "8080:8080"
