@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\PayLink.SharedKernel\PayLink.SharedKernel.csproj" />
+    <ProjectReference Include="..\PayLink.Accounts\PayLink.Accounts.csproj" />
+    <ProjectReference Include="..\PayLink.Payments\PayLink.Payments.csproj" />
+    <ProjectReference Include="..\PayLink.Fees\PayLink.Fees.csproj" />
+    <ProjectReference Include="..\PayLink.Notifications\PayLink.Notifications.csproj" />
+    <ProjectReference Include="..\PayLink.Catalog\PayLink.Catalog.csproj" />
+    <ProjectReference Include="..\PayLink.BillerIntegration\PayLink.BillerIntegration.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
