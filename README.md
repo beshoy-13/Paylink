@@ -47,7 +47,7 @@ paylink/
 │   ├── PayLink.SharedKernel/           # Money value object, base primitives & integration event contracts
 │   ├── PayLink.Accounts/               # Users, wallets, double-entry ledger entries & balance holds
 │   ├── PayLink.Catalog/                # Billers, biller services & dynamic input field definitions
-│   ├── PayLink.Payments/               # Payment lifecycle state machine, idempotency & orchestration
+│   ├── PayLink.Payments/               # Payment lifecycle state machine & idempotency application logic
 │   ├── PayLink.BillerIntegration/      # Outbound adapters & factories for external biller APIs
 │   ├── PayLink.Fees/                   # Fee calculation strategies & agent commission rules
 │   ├── PayLink.Notifications/          # SMS/Push notifications & retry command handlers
@@ -74,7 +74,7 @@ paylink/
 - **Hexagonal Modular Monolith** — 9 domain modules communicating through public interfaces (ports) or events rather than each other's internal classes.
 - **Ledger-First Financial Integrity** — Wallet available and held balances are computed from ledger entries and holds (never stored as a balance column), using exact `decimal` (`decimal(18,2)`) for money.
 - **Strict Payment State Machine** — Covers the 9 payment transitions (`Initiated` to `FundsHeld` or `Rejected`, `FundsHeld` to `SentToBiller`, `SentToBiller` to `Completed`, `Failed`, or `Unknown`, `Unknown` to `Completed` or `Failed`, and `Failed` to `Refunded`), keeping `Completed`, `Rejected`, and `Refunded` final and preventing `Unknown` from going directly to `Refunded`.
-- **Idempotency & Concurrency Control** — Uses a unique constraint/index on the idempotency key, database transactions, and optimistic concurrency on wallets to prevent double charges or negative balances.
+- **Idempotency & Concurrency Control** — The Payments application fingerprints requests and distinguishes in-progress from completed retries. `IPaymentIdempotencyStore` requires an atomic claim for `(AccountId, Key)`. Current tests use a process-local in-memory fake; durable uniqueness and cross-process database concurrency remain pending the future adapter and are not implemented or tested.
 - **Design Patterns (Phase 2)** — State (payment lifecycle), Chain of Responsibility (fraud rules), Adapter & Factory (biller integrations), Strategy (fees), Observer (notifications), and Command (retries).
 - **Resilient Biller Isolation** — Timeouts or outages in one biller (such as ElectroCo) transition payments to `Unknown` while keeping other billers (like AquaCo and TopUpNet) working.
 
