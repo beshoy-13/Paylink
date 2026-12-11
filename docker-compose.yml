@@ -20,7 +20,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      ConnectionStrings__Default: >-
+      ConnectionStrings__PayLink: >-
         Host=db;Database=paylink;Username=paylink;Password=${DB_PASSWORD:-paylink_dev}
     ports:
       - "8080:8080"

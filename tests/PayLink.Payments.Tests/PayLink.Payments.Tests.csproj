@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\PayLink.Accounts\PayLink.Accounts.csproj" />
     <ProjectReference Include="..\..\src\PayLink.Payments\PayLink.Payments.csproj" />
     <ProjectReference Include="..\..\src\PayLink.SharedKernel\PayLink.SharedKernel.csproj" />
   </ItemGroup>
