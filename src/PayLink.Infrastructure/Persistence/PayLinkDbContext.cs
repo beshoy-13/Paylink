@@ -1,0 +1,30 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace PayLink.Infrastructure.Persistence;
+
+// Repository interfaces: owned by their respective modules.
+// Repository implementations: Infrastructure.
+// DbContext: Infrastructure.
+// Entity configurations: respective modules.
+public class PayLinkDbContext : DbContext
+{
+    public PayLinkDbContext(
+        DbContextOptions<PayLinkDbContext> options)
+        : base(options)
+    {
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // Discover entity configurations from each module.
+        ApplyModuleConfigurations(modelBuilder);
+    }
+
+    private static void ApplyModuleConfigurations(
+        ModelBuilder modelBuilder)
+    {
+        // Module configurations will be registered here.
+    }
+}
