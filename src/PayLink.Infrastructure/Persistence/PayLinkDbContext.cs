@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using PayLink.SharedKernel;
+using PayLink.Accounts;
 
 namespace PayLink.Infrastructure.Persistence;
 
@@ -26,5 +28,14 @@ public class PayLinkDbContext : DbContext
         ModelBuilder modelBuilder)
     {
         // Module configurations will be registered here.
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AccountsModule).Assembly);
+    }
+
+    protected override void ConfigureConventions(
+    ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder
+            .Properties<Money>()
+            .HaveConversion<MoneyConverter>();
     }
 }
