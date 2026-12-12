@@ -213,6 +213,8 @@ note bottom of postgres
   Logical ownership remains separated by module;
   shared storage does not create direct cross-module
   repository access.
+  Payments idempotency persistence is a future adapter,
+  not part of the current application implementation.
 end note
 
 note bottom of domainLayer
@@ -220,7 +222,7 @@ note bottom of domainLayer
   Accounts & Wallet: Account, Wallet, LedgerEntry, Hold, TopUp.
   Biller Catalog: Biller, BillerService, RequiredField.
   Payment Processing: Payment, PaymentStatusHistory,
-  RefundRequest, IdempotencyKey, AuditEvent.
+  RefundRequest, PaymentIdempotency, AuditEvent.
   Biller Integration: BillerIntegration, BillerCallback.
   Fees & Commissions: FeeRule, Promotion, Commission.
   Fraud Checks: FraudRule, FraudAssessment, ConfigSetting.
