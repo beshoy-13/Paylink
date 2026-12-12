@@ -111,11 +111,12 @@ package "Payment Processing" as PaymentProcessing {
         +CompletedAt
     }
 
-    class IdempotencyKey {
-        +Id
+    class PaymentIdempotency {
         +AccountId
         +PaymentId
         +Key {unique with AccountId}
+        +RequestFingerprint
+        +Status : InProgress | Completed
         +CreatedAt
     }
 
@@ -296,8 +297,8 @@ BillerService "1" -- "0..*" RequiredField : defines
 
 Account "1" -- "0..*" Payment : makes
 Account "0..1" -- "0..*" Payment : agent-assisted payment
-Account "1" -- "0..*" IdempotencyKey : scopes
-Payment "1" -- "1" IdempotencyKey : deduplicated by
+Account "1" -- "0..*" PaymentIdempotency : scopes
+Payment "1" -- "1" PaymentIdempotency : deduplicated by
 BillerService "1" -- "0..*" Payment : targeted by
 Payment "1" -- "0..*" PaymentStatusHistory : records
 Payment "1" -- "0..*" RefundRequest : may have
@@ -352,9 +353,14 @@ note right of Payment
   fee income, commission, and hold release entries.
 end note
 
-note right of IdempotencyKey
+note right of PaymentIdempotency
+  Intended persistence constraint:
   Key is unique within AccountId.
   Each Payment has exactly one key.
+  RequestFingerprint and Status distinguish
+  conflicts, in-progress, and completed requests.
+  The current application exposes a store port;
+  durable enforcement is not implemented.
 end note
 
 note right of Commission
