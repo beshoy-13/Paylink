@@ -14,6 +14,10 @@ services:
       retries: 10
     volumes:
       - pgdata:/var/lib/postgresql/data
+  electroco:
+    build: ./mocks/ElectroCo
+    ports:
+      - "5101:8080"
   api:
     build: .
     depends_on:
