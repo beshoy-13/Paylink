@@ -23,6 +23,7 @@
     <Project Path="tests/PayLink.Catalog.Tests/PayLink.Catalog.Tests.csproj" />
     <Project Path="tests/PayLink.Fees.Tests/PayLink.Fees.Tests.csproj" />
     <Project Path="tests/PayLink.Fraud.Tests/PayLink.Fraud.Tests.csproj" />
+    <Project Path="tests/PayLink.Infrastructure.Tests/PayLink.Infrastructure.Tests.csproj" />
     <Project Path="tests/PayLink.Notifications.Tests/PayLink.Notifications.Tests.csproj" />
     <Project Path="tests/PayLink.Payments.Tests/PayLink.Payments.Tests.csproj" />
     <Project Path="tests/PayLink.Reconciliation.Tests/PayLink.Reconciliation.Tests.csproj" />
