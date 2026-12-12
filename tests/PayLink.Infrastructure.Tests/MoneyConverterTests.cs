@@ -1,5 +1,5 @@
-using PayLink.SharedKernel;
 using PayLink.Infrastructure.Persistence;
+using PayLink.SharedKernel;
 
 namespace PayLink.Infrastructure.Tests;
 
@@ -21,7 +21,7 @@ public class MoneyConverterTests
     {
         var converter = new MoneyConverter();
         var result = (Money)converter.ConvertFromProvider(10.32m)!;
-        
+
         Assert.Equal(Money.Of(10.32m), result);
     }
 }

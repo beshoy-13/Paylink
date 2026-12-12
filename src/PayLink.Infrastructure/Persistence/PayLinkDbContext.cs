@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using PayLink.SharedKernel;
+
 using PayLink.Accounts;
+using PayLink.SharedKernel;
 
 namespace PayLink.Infrastructure.Persistence;
 

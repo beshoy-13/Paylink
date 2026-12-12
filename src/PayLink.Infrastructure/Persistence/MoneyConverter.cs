@@ -1,6 +1,9 @@
-namespace PayLink.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
 using PayLink.SharedKernel;
+
+namespace PayLink.Infrastructure.Persistence;
+
 public class MoneyConverter : ValueConverter<Money, decimal>
 {
     public MoneyConverter()

@@ -1,3 +1,3 @@
 namespace PayLink.Accounts;
 
-public static class AccountsModule{}
+public static class AccountsModule { }
