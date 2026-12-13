@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
+using PayLink.Accounts;
+using PayLink.SharedKernel;
+
 namespace PayLink.Infrastructure.Persistence;
 
 // Repository interfaces: owned by their respective modules.
@@ -25,6 +28,15 @@ public class PayLinkDbContext : DbContext
     private static void ApplyModuleConfigurations(
         ModelBuilder modelBuilder)
     {
-        // Module configurations will be registered here.
+        // All Module configurations are registered at once.
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PayLinkDbContext).Assembly);
+    }
+
+    protected override void ConfigureConventions(
+    ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder
+            .Properties<Money>()
+            .HaveConversion<MoneyConverter>();
     }
 }
