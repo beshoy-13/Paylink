@@ -23,6 +23,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
+        services.AddScoped<IPaymentStore, EfPaymentStore>();
 
         return services;
     }

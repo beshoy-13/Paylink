@@ -8,6 +8,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PayLink.SharedKernel\PayLink.SharedKernel.csproj" />
+    <ProjectReference Include="..\PayLink.Accounts\PayLink.Accounts.csproj" />
+    <ProjectReference Include="..\PayLink.BillerIntegration\PayLink.BillerIntegration.csproj" />
+    <ProjectReference Include="..\PayLink.Catalog\PayLink.Catalog.csproj" />
+    <ProjectReference Include="..\PayLink.Fraud\PayLink.Fraud.csproj" />
   </ItemGroup>
 
   <ItemGroup>
