@@ -25,6 +25,10 @@ public class LedgerEntry
         Guid? refundRequestId = null,
         string? description = null)
     {
+        if (amount <= Money.Zero)
+            throw new ArgumentOutOfRangeException(nameof(amount), "Ledger amounts must be positive.");
+        if (new[] { topUpId, paymentId, refundRequestId }.Count(id => id is not null) > 1)
+            throw new ArgumentException("An entry can have at most one source id.");
         Id = Guid.NewGuid();
         WalletId = walletId;
         Amount = amount;
