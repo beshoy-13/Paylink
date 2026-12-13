@@ -19,7 +19,7 @@ internal sealed class WalletRepository : IWalletRepository
                     .AnyAsync(w => w.Id == walletId);
 
     public async Task<IReadOnlyList<LedgerEntry>> GetEntriesAsync(Guid walletId)
-        =>  await _db.Set<LedgerEntry>()
+        => await _db.Set<LedgerEntry>()
                     .AsNoTracking()
                     .Where(e => e.WalletId == walletId)
                     .ToListAsync();

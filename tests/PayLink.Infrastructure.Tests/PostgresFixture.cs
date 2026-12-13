@@ -1,13 +1,15 @@
 using Microsoft.EntityFrameworkCore;
+
 using PayLink.Infrastructure.Persistence;
+
 using Testcontainers.PostgreSql;
 
 namespace PayLink.Infrastructure.Tests;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
-     private readonly PostgreSqlContainer _container =
-        new PostgreSqlBuilder("postgres:17").Build();
+    private readonly PostgreSqlContainer _container =
+       new PostgreSqlBuilder("postgres:17").Build();
 
     public async Task InitializeAsync()
     {
