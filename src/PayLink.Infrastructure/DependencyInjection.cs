@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using PayLink.Accounts;
 using PayLink.Infrastructure.Persistence;
+using PayLink.Infrastructure.Repositories;
 
 namespace PayLink.Infrastructure;
 
@@ -19,6 +21,9 @@ public static class DependencyInjection
         {
             options.UseNpgsql(connectionString);
         });
+
+        // each request gets its own database connection
+        services.AddScoped<IWalletRepository, WalletRepository>();
 
         return services;
     }
