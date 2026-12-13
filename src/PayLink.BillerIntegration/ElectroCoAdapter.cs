@@ -27,7 +27,7 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
 
             response.EnsureSuccessStatusCode();
 
-            BillResponse bill = (await response.Content.ReadFromJsonAsync<BillResponse>(cancellationToken))!;
+            ElectroCoBill bill = (await response.Content.ReadFromJsonAsync<ElectroCoBill>(cancellationToken))!;
 
             return new BillInquiryResult(true, Money.Of(bill.Amount), null);
         }
@@ -39,7 +39,7 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
 
     public Task<BillerPaymentResult> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
     {
-        PaymentBody body = new(request.PaymentReference, request.Fields[MeterField], request.Amount.Amount);
+        ElectroCoPaymentBody body = new(request.PaymentReference, request.Fields[MeterField], request.Amount.Amount);
 
         return ReadPaymentAsync(() => httpClient.PostAsJsonAsync("payments", body, cancellationToken), cancellationToken);
     }
@@ -61,7 +61,7 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
 
             response.EnsureSuccessStatusCode();
 
-            PaymentReply reply = (await response.Content.ReadFromJsonAsync<PaymentReply>(cancellationToken))!;
+            ElectroCoPaymentReply reply = (await response.Content.ReadFromJsonAsync<ElectroCoPaymentReply>(cancellationToken))!;
 
             BillerPaymentStatus status = reply.Status switch
             {
@@ -81,10 +81,4 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
     private static bool IsBillerFailure(Exception exception, CancellationToken cancellationToken) =>
         exception is HttpRequestException or JsonException or OperationCanceledException
         && !cancellationToken.IsCancellationRequested;
-
-    private sealed record BillResponse(string MeterNumber, decimal Amount);
-
-    private sealed record PaymentBody(string PaymentReference, string MeterNumber, decimal Amount);
-
-    private sealed record PaymentReply(string PaymentReference, string Status, string? BillerReference, string? Reason);
 }

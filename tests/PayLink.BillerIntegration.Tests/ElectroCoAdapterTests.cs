@@ -13,6 +13,10 @@ public class ElectroCoAdapterTests
         Money.Of(350m),
         new Dictionary<string, string> { ["meterNumber"] = "12345" });
 
+    private static readonly BillInquiryRequest Inquiry = new(
+        "ELECTRICITY",
+        new Dictionary<string, string> { ["meterNumber"] = "12345" });
+
     [Fact]
     public async Task PayAsync_BillerSucceeds_ReturnsSucceededWithReference()
     {
@@ -45,6 +49,49 @@ public class ElectroCoAdapterTests
         BillerPaymentResult result = await adapter.PayAsync(Request);
 
         Assert.Equal(BillerPaymentStatus.Unknown, result.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_BillerHasNoRecord_ReturnsUnknown()
+    {
+        ElectroCoAdapter adapter = CreateAdapter(() => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
+
+        Assert.Equal(BillerPaymentStatus.Unknown, result.Status);
+    }
+
+    [Fact]
+    public async Task InquireAsync_BillExists_ReturnsAmount()
+    {
+        ElectroCoAdapter adapter = CreateAdapter(() => Json("""{"meterNumber":"12345","amount":350.00}"""));
+
+        BillInquiryResult result = await adapter.InquireAsync(Inquiry);
+
+        Assert.True(result.Found);
+        Assert.Equal(Money.Of(350m), result.Amount);
+    }
+
+    [Fact]
+    public async Task InquireAsync_MeterUnknown_ReturnsNotFound()
+    {
+        ElectroCoAdapter adapter = CreateAdapter(() => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        BillInquiryResult result = await adapter.InquireAsync(Inquiry);
+
+        Assert.False(result.Found);
+        Assert.Equal("Bill not found", result.Reason);
+    }
+
+    [Fact]
+    public async Task InquireAsync_BillerDown_ReturnsUnreachable()
+    {
+        ElectroCoAdapter adapter = CreateAdapter(() => throw new HttpRequestException());
+
+        BillInquiryResult result = await adapter.InquireAsync(Inquiry);
+
+        Assert.False(result.Found);
+        Assert.Equal("Biller unreachable", result.Reason);
     }
 
     private static ElectroCoAdapter CreateAdapter(Func<HttpResponseMessage> respond)
