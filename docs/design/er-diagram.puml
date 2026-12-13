@@ -346,14 +346,14 @@ Payment |o--o{ ReconciliationItem : compared
 Account |o--o{ AuditEvent : optional actor
 
 note right of LedgerEntry
-  LedgerEntry.Amount is signed:
-  positive = credit; negative = debit.
+  Amount is always positive. 
+  EntryType decides the direction.
   Exactly one of TopUpId, PaymentId, or
   RefundRequestId is populated.
   A source operation may create multiple entries.
   EntryType distinguishes holds, hold releases,
-  charges, fee income, commissions, top-ups,
-  and refunds. Hold entries change HeldBalance;
+  charges, fee income, commissions and top-ups. 
+  Hold entries change HeldBalance;
   they do not post a wallet debit.
 end note
 
@@ -361,9 +361,7 @@ note right of Wallet
   AccountId is UNIQUE, enforcing one wallet
   per account.
   Computed wallet balances (not stored attributes):
-  PostedBalance sums posted entries. Hold
-  entries are negative and releases positive;
-  HeldBalance is -SUM(hold/release Amount), and
+  PostedBalance sums posted entries.
   AvailableBalance = PostedBalance - HeldBalance.
   Requests to set balances directly are rejected.
 end note

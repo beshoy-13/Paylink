@@ -28,8 +28,8 @@ public class PayLinkDbContext : DbContext
     private static void ApplyModuleConfigurations(
         ModelBuilder modelBuilder)
     {
-        // Module configurations will be registered here.
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AccountsModule).Assembly);
+        // All Module configurations are registered at once.
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PayLinkDbContext).Assembly);
     }
 
     protected override void ConfigureConventions(

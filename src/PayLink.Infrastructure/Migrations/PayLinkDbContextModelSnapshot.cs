@@ -115,11 +115,18 @@ namespace PayLink.Infrastructure.Migrations
 
                     b.HasIndex("RefundRequestId");
 
-                    b.HasIndex("TopUpId");
-
                     b.HasIndex("WalletId");
 
-                    b.ToTable("ledger_entries", (string)null);
+                    b.HasIndex("PaymentId", "EntryType")
+                        .IsUnique();
+
+                    b.HasIndex("TopUpId", "EntryType")
+                        .IsUnique();
+
+                    b.ToTable("ledger_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ledger_entries_amount_positive", "\"Amount\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("PayLink.Accounts.Wallet", b =>

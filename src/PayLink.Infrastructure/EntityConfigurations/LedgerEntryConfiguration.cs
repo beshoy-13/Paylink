@@ -8,7 +8,9 @@ internal class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEntry>
     public void Configure(EntityTypeBuilder<LedgerEntry> builder)
     {
 
-        builder.ToTable("ledger_entries");
+        builder.ToTable("ledger_entries", t =>
+              t.HasCheckConstraint("CK_ledger_entries_amount_positive", "\"Amount\" > 0"));
+
         builder.HasKey(l => l.Id);
 
         builder.Property(l => l.WalletId)
@@ -20,9 +22,9 @@ internal class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEntry>
               .HasForeignKey(l => l.WalletId)
               .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(l => l.WalletId);
+        builder.HasIndex(l => new { l.PaymentId, l.EntryType }).IsUnique();
 
-        builder.HasIndex(l => l.TopUpId);
+        builder.HasIndex(l => new { l.TopUpId, l.EntryType }).IsUnique();
 
         builder.HasIndex(l => l.PaymentId);
 
