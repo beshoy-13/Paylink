@@ -13,6 +13,10 @@ internal sealed class WalletService : IWalletOperations
 
     public async Task<WalletBalances?> GetBalancesAsync(Guid walletId)
     {
+        if (!await _repository.WalletExistsAsync(walletId))
+        {
+            return null;
+        }
         var entries = await _repository.GetEntriesAsync(walletId);
         var balances = BalanceCalculator.Calculate(entries);
         return balances;
