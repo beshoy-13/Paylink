@@ -7,6 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\PayLink.Accounts\PayLink.Accounts.csproj" />
+    <ProjectReference Include="..\PayLink.BillerIntegration\PayLink.BillerIntegration.csproj" />
+    <ProjectReference Include="..\PayLink.Fees\PayLink.Fees.csproj" />
     <ProjectReference Include="..\PayLink.SharedKernel\PayLink.SharedKernel.csproj" />
     <InternalsVisibleTo Include="PayLink.Payments.Tests" />
     <InternalsVisibleTo Include="PayLink.Infrastructure" />

@@ -26,6 +26,7 @@ public static class DependencyInjection
         // each request gets its own database connection
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
+        services.AddScoped<IPaymentStore, EfPaymentStore>();
 
         return services;
     }
