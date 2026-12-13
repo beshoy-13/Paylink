@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+
 using PayLink.Accounts;
 using PayLink.Infrastructure.Repositories;
 using PayLink.SharedKernel;
@@ -26,13 +28,14 @@ public class WalletBalanceTests(PostgresFixture postgres)
 
         var wallet_id = Guid.NewGuid();
         var wallet = new Wallet(wallet_id, id);
-        var topUp  = new LedgerEntry(wallet_id, Money.Of(200.00m), LedgerEntryType.TopUp, DateTimeOffset.Now, new Guid(), null , null , "New topup for 200 pounds");
-        var hold   = new LedgerEntry(wallet_id, Money.Of(50.25m), LedgerEntryType.Hold, DateTimeOffset.Now, null, new Guid(), null , "New hold for 50 pounds");;
+        var topUp  = new LedgerEntry(wallet_id, Money.Of(200.00m), LedgerEntryType.TopUp, DateTimeOffset.UtcNow, Guid.NewGuid(), null , null , "New topup for 200 pounds");
+        var hold   = new LedgerEntry(wallet_id, Money.Of(50.25m), LedgerEntryType.Hold, DateTimeOffset.UtcNow, null, Guid.NewGuid(), null , "New hold for 50 pounds");
 
         db.AddRange(account, wallet, topUp, hold);
         await db.SaveChangesAsync();
 
-        var walletService = new WalletService(new WalletRepository(db));
+        await using var readDb = postgres.CreateDbContext();
+        var walletService = new WalletService(new WalletRepository(readDb));
 
         var balances = await walletService.GetBalancesAsync(wallet.Id);
 

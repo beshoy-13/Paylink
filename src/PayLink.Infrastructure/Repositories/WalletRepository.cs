@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 using PayLink.Accounts;
 using PayLink.Infrastructure.Persistence;
 
@@ -12,9 +14,13 @@ internal sealed class WalletRepository : IWalletRepository
         _db = db;
     }
 
-    public Task<bool> WalletExistsAsync(Guid walletId)
-        => throw new NotImplementedException();
+    public async Task<bool> WalletExistsAsync(Guid walletId)
+        => await _db.Set<Wallet>()
+                    .AnyAsync(w => w.Id == walletId);
 
-    public Task<IReadOnlyList<LedgerEntry>> GetEntriesAsync(Guid walletId)
-        => throw new NotImplementedException();
+    public async Task<IReadOnlyList<LedgerEntry>> GetEntriesAsync(Guid walletId)
+        =>  await _db.Set<LedgerEntry>()
+                    .AsNoTracking()
+                    .Where(e => e.WalletId == walletId)
+                    .ToListAsync();
 }

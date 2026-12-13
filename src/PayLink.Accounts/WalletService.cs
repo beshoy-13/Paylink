@@ -1,4 +1,3 @@
-using PayLink.Accounts;
 using PayLink.SharedKernel;
 
 namespace PayLink.Accounts;
@@ -12,9 +11,13 @@ internal sealed class WalletService : IWalletOperations
         _repository = repository;
     }
 
-    public Task<WalletBalances?> GetBalancesAsync(Guid walletId)
-        => throw new NotImplementedException();
+    public async Task<WalletBalances?> GetBalancesAsync(Guid walletId)
+    {
+        var entries = await _repository.GetEntriesAsync(walletId);
+        var balances = BalanceCalculator.Calculate(entries);
+        return balances;
 
+    }
     public Task<WalletResult> PlaceHoldAsync(Guid walletId, Guid paymentId, Money total)
         => throw new NotImplementedException();
 
