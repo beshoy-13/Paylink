@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using PayLink.Infrastructure.Persistence;
+using PayLink.Infrastructure.Persistence.Repositories;
+using PayLink.Payments;
 
 namespace PayLink.Infrastructure;
 
@@ -19,6 +21,8 @@ public static class DependencyInjection
         {
             options.UseNpgsql(connectionString);
         });
+
+        services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
 
         return services;
     }

@@ -5,6 +5,21 @@ internal abstract class PaymentState
     public abstract PaymentStatus Status { get; }
     public abstract PaymentState TransitionTo(PaymentStatus nextStatus);
 
+    // Rebuilds the state object when a payment is loaded from the database.
+    public static PaymentState FromStatus(PaymentStatus status) => status switch
+    {
+        PaymentStatus.Initiated => InitiatedPaymentState.Instance,
+        PaymentStatus.FundsHeld => FundsHeldPaymentState.Instance,
+        PaymentStatus.SentToBiller => SentToBillerPaymentState.Instance,
+        PaymentStatus.Completed => CompletedPaymentState.Instance,
+        PaymentStatus.Rejected => RejectedPaymentState.Instance,
+        PaymentStatus.Failed => FailedPaymentState.Instance,
+        PaymentStatus.Unknown => UnknownPaymentState.Instance,
+        PaymentStatus.Refunded => RefundedPaymentState.Instance,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(status), status, "Unknown payment status.")
+    };
+
     protected InvalidPaymentTransitionException InvalidTransition(PaymentStatus nextStatus) =>
         new(Status, nextStatus);
 }

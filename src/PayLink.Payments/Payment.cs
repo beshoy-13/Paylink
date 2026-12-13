@@ -6,6 +6,11 @@ public sealed class Payment
 {
     private PaymentState _state = InitiatedPaymentState.Instance;
 
+    // Constructor for the persistence layer. Fields are set from the database.
+    private Payment()
+    {
+    }
+
     public Payment(
         Guid id,
         Guid accountId,
