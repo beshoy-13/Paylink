@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/mocks/" />
+  <Folder Name="/mocks/ElectroCo/">
+    <Project Path="mocks/ElectroCo/ElectroCo.Mock.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/PayLink.Accounts/PayLink.Accounts.csproj" />
     <Project Path="src/PayLink.Api/PayLink.Api.csproj" />
