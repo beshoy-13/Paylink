@@ -2,15 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 
 using PayLink.Accounts;
 using PayLink.Fees;
-using PayLink.Infrastructure.Persistence;
-using PayLink.Infrastructure.Repositories;
-
-using Microsoft.Extensions.Logging;
 using PayLink.Fees;
 using PayLink.Infrastructure.Fees;
+using PayLink.Infrastructure.Persistence;
+using PayLink.Infrastructure.Repositories;
 
 
 namespace PayLink.Infrastructure;
