@@ -1,11 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 using PayLink.Accounts;
-using PayLink.Fees;
 using PayLink.Fees;
 using PayLink.Infrastructure.Fees;
 using PayLink.Infrastructure.Persistence;
@@ -32,14 +31,14 @@ public static class DependencyInjection
         services.AddScoped<IWalletRepository, WalletRepository>();
 
         // Fees
-        services.AddSingleton<TimeProvider>(TimeProvider.System);
+        services.TryAddSingleton(TimeProvider.System);
 
-        services.AddSingleton<TimeZoneInfo>(
-            TimeZoneInfo.FindSystemTimeZoneById("Egypt Standard Time"));
+        services.TryAddSingleton(
+            TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo"));
 
         services.AddSingleton<IFeeStrategyResolver>(sp =>
             new ConfiguredFeeStrategyResolver(
-                configuration,
+                configuration.GetSection("Fees:Services"),
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<TimeZoneInfo>(),
                 sp.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>()));

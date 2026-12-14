@@ -1,9 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using PayLink.Fees;
 using PayLink.SharedKernel;
 
-namespace PayLink.Fees.Tests;
+namespace PayLink.Infrastructure.Tests;
 
 public class ConfiguredFeeStrategyResolverTests
 {
@@ -24,6 +25,7 @@ public class ConfiguredFeeStrategyResolverTests
         ServiceProvider provider = new ServiceCollection()
             .AddLogging()
             .AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(2027, 1, 5, 12, 0, 0, TimeSpan.Zero)))
+            .AddInfrastructure(configuration)
             .AddFeesModule(configuration)
             .BuildServiceProvider();
 
@@ -92,5 +94,10 @@ public class ConfiguredFeeStrategyResolverTests
         configuration.Reload();
 
         Assert.Equal(Money.Of(2.50m), fees.CalculateFee(Service, Money.Of(350m)));
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }
