@@ -1,11 +1,11 @@
 namespace PayLink.Infrastructure.Fees;
 
 
-using PayLink.Fees;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
+using PayLink.Fees;
 using PayLink.SharedKernel;
 
 // configuration dto 
