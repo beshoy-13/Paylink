@@ -455,6 +455,133 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
+    public async Task PayAsync_ClientDisconnectsDuringBillerCall_StillCompletesAndDoesNotCancelBiller()
+    {
+        var fixture = new Fixture(billerDelay: TimeSpan.FromMilliseconds(100));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel(); // client already disconnected before/while biller call runs
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command, cts.Token);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        Assert.Equal(PaymentStatus.Completed, outcome.Status);
+        Assert.Equal(1, fixture.Adapter.PayCalls);
+        Assert.Single(fixture.Wallet.Completions);
+        Assert.Equal(0, fixture.Wallet.Releases);
+        Assert.True(fixture.Adapter.LastPayCancellationToken.CanBeCanceled);
+        Assert.False(fixture.Adapter.LastPayCancellationToken.IsCancellationRequested);
+
+        var postBillerSaves = fixture.PaymentStore.SaveCalls
+            .Where(s => s.Status is PaymentStatus.Completed)
+            .ToList();
+        Assert.NotEmpty(postBillerSaves);
+        Assert.All(postBillerSaves, s => Assert.False(s.TokenCancelled));
+        Assert.All(fixture.Idempotency.CompleteTokenCancelled, cancelled => Assert.False(cancelled));
+    }
+
+    [Fact]
+    public async Task PayAsync_ClientDisconnectsDuringSlowBillerCall_TimesOutAsUnknownNotClientCancellation()
+    {
+        var fixture = new Fixture(
+            BillerPaymentStatus.Succeeded,
+            billerDelay: TimeSpan.FromSeconds(5),
+            billerTimeout: TimeSpan.FromMilliseconds(50));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel(); // disconnected, but timeout should be the only reason
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command, cts.Token);
+
+        Assert.Equal(PaymentOutcomeKind.Unknown, outcome.Kind);
+        Assert.Equal(PaymentStatus.Unknown, outcome.Status);
+        Assert.Contains("in time", outcome.Reason);
+        Assert.DoesNotContain("disconnect", outcome.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(fixture.Wallet.Holds);
+        Assert.Equal(0, fixture.Wallet.Releases);
+        Assert.Equal(1, fixture.Adapter.PayCalls);
+        Assert.True(fixture.Adapter.LastPayCancellationToken.CanBeCanceled);
+
+        var unknownSave = fixture.PaymentStore.SaveCalls.Last(s => s.Status == PaymentStatus.Unknown);
+        Assert.False(unknownSave.TokenCancelled);
+    }
+
+    [Fact]
+    public async Task PayAsync_BillerAdapterCancelledByUnrelatedToken_TreatedAsUnknownNotTimeout()
+    {
+        using var unrelated = new CancellationTokenSource();
+        unrelated.Cancel();
+        var fixture = new Fixture(
+            BillerPaymentStatus.Succeeded,
+            billerException: new OperationCanceledException(unrelated.Token));
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Unknown, outcome.Kind);
+        Assert.Equal(PaymentStatus.Unknown, outcome.Status);
+        Assert.Contains("failed before a clear result", outcome.Reason);
+        Assert.DoesNotContain("in time", outcome.Reason);
+        Assert.Equal(0, fixture.Wallet.Releases);
+        Assert.Null(fixture.Idempotency.FindPayment(outcome.PaymentId!.Value)!.Payment.FailureReason);
+    }
+
+    [Fact]
+    public void TransitionTo_FailedReason_IsTrimmedTo500Characters()
+    {
+        var longReason = new string('x', 600);
+        var payment = new Payment(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            Guid.NewGuid(),
+            Money.Of(10m),
+            Money.Of(1m),
+            Money.Of(11m),
+            DateTimeOffset.UtcNow);
+
+        payment.TransitionTo(PaymentStatus.FundsHeld);
+        payment.TransitionTo(PaymentStatus.SentToBiller);
+        payment.TransitionTo(PaymentStatus.Failed, longReason);
+
+        Assert.Equal(500, payment.FailureReason!.Length);
+        Assert.Equal(new string('x', 500), payment.FailureReason);
+    }
+
+    [Fact]
+    public void TransitionTo_FailedReason_PreservesOriginalAndHandlesNullOrEmpty()
+    {
+        var payment = new Payment(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            Guid.NewGuid(),
+            Money.Of(10m),
+            Money.Of(1m),
+            Money.Of(11m),
+            DateTimeOffset.UtcNow);
+
+        payment.TransitionTo(PaymentStatus.Rejected, string.Empty);
+        Assert.Equal(string.Empty, payment.FailureReason);
+
+        // Rejected is terminal; no further transition is allowed. The original
+        // reason must remain unchanged.
+        Assert.Throws<InvalidPaymentTransitionException>(() =>
+            payment.TransitionTo(PaymentStatus.Rejected, "later reason"));
+        Assert.Equal(string.Empty, payment.FailureReason);
+
+        var nullReasonPayment = new Payment(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            Guid.NewGuid(),
+            Money.Of(10m),
+            Money.Of(1m),
+            Money.Of(11m),
+            DateTimeOffset.UtcNow);
+
+        nullReasonPayment.TransitionTo(PaymentStatus.Rejected, null);
+        Assert.Null(nullReasonPayment.FailureReason);
+    }
+
+    [Fact]
     public async Task PayAsync_FailedReplay_ReturnsOriginalFailureReason()
     {
         var fixture = new Fixture(BillerPaymentStatus.Refused);
@@ -914,16 +1041,21 @@ public class PaymentOrchestratorTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public CancellationToken LastPayCancellationToken { get; private set; }
+
         public async Task<BillerPaymentResult> PayAsync(
             BillerPaymentRequest request,
             CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _payCalls);
+            LastPayCancellationToken = cancellationToken;
 
             lock (_requests)
             {
                 _requests.Add(request);
             }
+
+            OnPay?.Invoke();
 
             if (_delay > TimeSpan.Zero)
             {
@@ -934,8 +1066,6 @@ public class PaymentOrchestratorTests
             {
                 throw _exception;
             }
-
-            OnPay?.Invoke();
 
             return new BillerPaymentResult(
                 _status,

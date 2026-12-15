@@ -55,12 +55,23 @@ public sealed class Payment
         {
             // Keep the original reason on replays/retries; do not store raw
             // exception details or sensitive data here.
-            FailureReason ??= failureReason;
+            FailureReason ??= NormalizeFailureReason(failureReason);
         }
 
         if (nextStatus == PaymentStatus.Completed)
         {
             CompletedAt = DateTimeOffset.UtcNow;
         }
+    }
+
+    private static string? NormalizeFailureReason(string? reason)
+    {
+        if (string.IsNullOrEmpty(reason))
+        {
+            return reason;
+        }
+
+        const int maxLength = 500;
+        return reason.Length <= maxLength ? reason : reason[..maxLength];
     }
 }

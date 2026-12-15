@@ -304,9 +304,9 @@ public sealed class PaymentOrchestrator
         IReadOnlyDictionary<string, string> fields,
         CancellationToken cancellationToken)
     {
-        using var timeout =
-            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_options.BillerTimeout);
+        // Once the biller call starts, client disconnect must not cancel it.
+        // Keep the configured biller timeout as the only cancellation source.
+        using var timeout = new CancellationTokenSource(_options.BillerTimeout);
 
         try
         {
@@ -320,7 +320,7 @@ public sealed class PaymentOrchestrator
                     fields),
                 timeout.Token);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
             // The biller was too slow. Do not guess the result.
             return new BillerPaymentResult(
@@ -328,7 +328,7 @@ public sealed class PaymentOrchestrator
                 null,
                 "the biller did not answer in time.");
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
             _logger.LogError(
                 ex,
