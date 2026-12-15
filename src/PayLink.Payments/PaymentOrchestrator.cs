@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
@@ -27,6 +30,7 @@ public sealed class PaymentOrchestrator
     private readonly IBillerAdapterFactory _billerAdapters;
     private readonly IPaymentStore _paymentStore;
     private readonly PaymentProcessingOptions _options;
+    private readonly ILogger<PaymentOrchestrator> _logger;
 
     public PaymentOrchestrator(
         PaymentIdempotencyService idempotency,
@@ -38,7 +42,8 @@ public sealed class PaymentOrchestrator
         IFeeCalculation feeCalculation,
         IBillerAdapterFactory billerAdapters,
         IPaymentStore paymentStore,
-        PaymentProcessingOptions? options = null)
+        PaymentProcessingOptions? options = null,
+        ILogger<PaymentOrchestrator>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(idempotency);
         ArgumentNullException.ThrowIfNull(idempotencyStore);
@@ -60,6 +65,7 @@ public sealed class PaymentOrchestrator
         _billerAdapters = billerAdapters;
         _paymentStore = paymentStore;
         _options = options ?? new PaymentProcessingOptions();
+        _logger = logger ?? NullLogger<PaymentOrchestrator>.Instance;
     }
 
     /// <summary>
@@ -92,6 +98,7 @@ public sealed class PaymentOrchestrator
             return Invalid("no fee rule is configured for the biller service.");
         }
 
+        var total = command.Amount + fee;
         var request = new PaymentIdempotencyRequest(
             command.AccountId,
             command.IdempotencyKey,
@@ -99,7 +106,8 @@ public sealed class PaymentOrchestrator
             command.BillerServiceId,
             command.Amount,
             fee,
-            command.Amount + fee);
+            total,
+            command.Fields);
 
         // The design checks the catalog before the payment exists. The
         // idempotency contract creates the payment when it claims the key, so
@@ -175,7 +183,7 @@ public sealed class PaymentOrchestrator
             ToOutcomeKind(result.Payment.Status),
             result.Payment.Id,
             result.Payment.Status,
-            processReason);
+            processReason ?? result.Payment.FailureReason);
     }
 
     /// <summary>
@@ -236,22 +244,48 @@ public sealed class PaymentOrchestrator
         payment.TransitionTo(PaymentStatus.SentToBiller);
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
+        // Resolve the adapter before calling the biller. A missing/unsupported
+        // adapter is a known failure and must not be treated as an uncertain
+        // biller outcome.
+        IBillerAdapter adapter;
+        try
+        {
+            adapter = _billerAdapters.Create(service.BillerCode);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Biller adapter lookup failed. PaymentId={PaymentId} BillerCode={BillerCode}",
+                payment.Id,
+                service.BillerCode);
+
+            return await FailAsync(
+                payment,
+                $"no biller adapter is configured for '{service.BillerCode}'.",
+                cancellationToken);
+        }
+
         var billerResult = await CallBillerAsync(
             payment,
+            adapter,
             service,
             command.Fields ?? NoFields,
             cancellationToken);
 
+        // After the biller call returns, persist the outcome even if the client
+        // disconnected. This avoids leaving a processed payment stuck as
+        // SentToBiller with an InProgress idempotency record.
         return billerResult.Status switch
         {
             BillerPaymentStatus.Succeeded =>
-                await CompleteAsync(payment, cancellationToken),
+                await CompleteAsync(payment, CancellationToken.None),
 
             BillerPaymentStatus.Refused =>
                 await FailAsync(
                     payment,
                     billerResult.Reason ?? "the biller refused the payment.",
-                    cancellationToken),
+                    CancellationToken.None),
 
             // Accepted means the biller took the request but has not given a
             // final answer yet, and Unknown has no clear answer. In both cases
@@ -259,12 +293,13 @@ public sealed class PaymentOrchestrator
             _ => await MarkUnknownAsync(
                 payment,
                 billerResult.Reason ?? "the biller did not answer clearly.",
-                cancellationToken)
+                CancellationToken.None)
         };
     }
 
     private async Task<BillerPaymentResult> CallBillerAsync(
         Payment payment,
+        IBillerAdapter adapter,
         BillerServiceInfo service,
         IReadOnlyDictionary<string, string> fields,
         CancellationToken cancellationToken)
@@ -275,8 +310,6 @@ public sealed class PaymentOrchestrator
 
         try
         {
-            var adapter = _billerAdapters.Create(service.BillerCode);
-
             // One attempt only. A timeout or an unclear answer is recorded as
             // Unknown; the re-query/reconciliation flow resolves it later.
             return await adapter.PayAsync(
@@ -295,8 +328,14 @@ public sealed class PaymentOrchestrator
                 null,
                 "the biller did not answer in time.");
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
+            _logger.LogError(
+                ex,
+                "Biller call failed after the request may have been sent. PaymentId={PaymentId} BillerCode={BillerCode}",
+                payment.Id,
+                service.BillerCode);
+
             // The call failed after the request may have reached the biller.
             // The safe result is Unknown, not a confirmed failure.
             return new BillerPaymentResult(
@@ -342,7 +381,7 @@ public sealed class PaymentOrchestrator
         string reason,
         CancellationToken cancellationToken)
     {
-        payment.TransitionTo(PaymentStatus.Rejected);
+        payment.TransitionTo(PaymentStatus.Rejected, reason);
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return reason;
@@ -353,11 +392,38 @@ public sealed class PaymentOrchestrator
         string reason,
         CancellationToken cancellationToken)
     {
-        // Releasing the hold for a confirmed failure belongs to the refund
-        // flow (Failed -> Refunded). This layer only records the failure and
-        // keeps the hold for that flow.
-        payment.TransitionTo(PaymentStatus.Failed);
+        // Confirmed failure: record Failed first, then release the hold and move
+        // to Refunded. ReleaseHoldAsync is a Payments->Accounts port; Accounts owns
+        // the ledger implementation. The port is idempotent by contract.
+        payment.TransitionTo(PaymentStatus.Failed, reason);
         await _paymentStore.SaveAsync(payment, cancellationToken);
+
+        try
+        {
+            var release = await _walletOperations.ReleaseHoldAsync(payment.Id);
+            if (release.Succeeded)
+            {
+                payment.TransitionTo(PaymentStatus.Refunded);
+                await _paymentStore.SaveAsync(payment, cancellationToken);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
+                    payment.Id,
+                    release.Failure);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Do not mask the confirmed payment failure. Refund/release is an
+            // Accounts-owned follow-up; leave payment as Failed so reconciliation
+            // or a refund workflow can complete it.
+            _logger.LogError(
+                ex,
+                "Hold release after confirmed failure threw. PaymentId={PaymentId}",
+                payment.Id);
+        }
 
         return reason;
     }
@@ -369,6 +435,7 @@ public sealed class PaymentOrchestrator
     {
         // The outcome is uncertain, so the hold must stay until re-query or
         // reconciliation resolves it.
+        // Do not store a failure reason for uncertain outcomes.
         payment.TransitionTo(PaymentStatus.Unknown);
         await _paymentStore.SaveAsync(payment, cancellationToken);
 

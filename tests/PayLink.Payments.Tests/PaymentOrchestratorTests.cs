@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
@@ -231,27 +231,31 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
-    public async Task PayAsync_BillerRefuses_FailsThePaymentAndKeepsTheHold()
+    public async Task PayAsync_BillerRefuses_FailsThePaymentAndReleasesTheHoldOnce()
     {
         var fixture = new Fixture(BillerPaymentStatus.Refused);
 
         var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
 
         Assert.Equal(PaymentOutcomeKind.Failed, outcome.Kind);
-        Assert.Equal(PaymentStatus.Failed, outcome.Status);
+        Assert.Equal(PaymentStatus.Refunded, outcome.Status);
         Assert.Equal("biller refused", outcome.Reason);
         Assert.Single(fixture.Wallet.Holds);
         Assert.Empty(fixture.Wallet.Completions);
-        Assert.Equal(0, fixture.Wallet.Releases);
+        Assert.Equal(1, fixture.Wallet.Releases);
         Assert.Equal(1, fixture.Adapter.PayCalls);
         Assert.Equal(
             new[]
             {
                 PaymentStatus.FundsHeld,
                 PaymentStatus.SentToBiller,
-                PaymentStatus.Failed
+                PaymentStatus.Failed,
+                PaymentStatus.Refunded
             },
             fixture.PaymentStore.Saves);
+
+        var payment = fixture.Idempotency.FindPayment(outcome.PaymentId!.Value)!.Payment;
+        Assert.Equal("biller refused", payment.FailureReason);
     }
 
     [Fact]
@@ -312,6 +316,50 @@ public class PaymentOrchestratorTests
         Assert.Equal(0, fixture.Wallet.Releases);
         Assert.Equal(1, fixture.Adapter.PayCalls);
         Assert.Equal(PaymentStatus.Unknown, fixture.PaymentStore.Saves[^1]);
+        Assert.Null(fixture.Idempotency.FindPayment(outcome.PaymentId!.Value)!.Payment.FailureReason);
+    }
+
+    [Fact]
+    public async Task PayAsync_MissingAdapter_FailsAsKnownFailureAndReleasesHold()
+    {
+        var fixture = new Fixture(
+            adapterFactoryException: new NotSupportedException("No adapter registered for biller code 'ELECTROCO'."));
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Failed, outcome.Kind);
+        Assert.Equal(PaymentStatus.Refunded, outcome.Status);
+        Assert.Contains("no biller adapter", outcome.Reason);
+        Assert.Single(fixture.Wallet.Holds);
+        Assert.Equal(1, fixture.Wallet.Releases);
+        Assert.Equal(0, fixture.Adapter.PayCalls);
+        Assert.Equal(
+            new[]
+            {
+                PaymentStatus.FundsHeld,
+                PaymentStatus.SentToBiller,
+                PaymentStatus.Failed,
+                PaymentStatus.Refunded
+            },
+            fixture.PaymentStore.Saves);
+
+        var payment = fixture.Idempotency.FindPayment(outcome.PaymentId!.Value)!.Payment;
+        Assert.Equal(outcome.Reason, payment.FailureReason);
+    }
+
+    [Fact]
+    public async Task PayAsync_AdapterCreationException_IsTreatedAsKnownFailure()
+    {
+        var fixture = new Fixture(
+            adapterFactoryException: new InvalidOperationException("factory broken"));
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Failed, outcome.Kind);
+        Assert.Equal(PaymentStatus.Refunded, outcome.Status);
+        Assert.Equal(0, fixture.Adapter.PayCalls);
+        Assert.Equal(1, fixture.Wallet.Releases);
+        Assert.Contains("no biller adapter", outcome.Reason);
     }
 
     [Fact]
@@ -355,6 +403,70 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Completed
             },
             fixture.PaymentStore.Saves);
+    }
+
+    [Fact]
+    public async Task PayAsync_SameKeySameRequestChangedFeeRule_ReplaysOriginalPayment()
+    {
+        var fixture = new Fixture();
+        var first = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        fixture.FeeCalculation.SetFee(Money.Of(9.99m));
+        var replay = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(first.PaymentId, replay.PaymentId);
+        Assert.Equal(PaymentOutcomeKind.Completed, replay.Kind);
+        var payment = fixture.Idempotency.FindPayment(first.PaymentId!.Value)!.Payment;
+        Assert.Equal(FeeAmount, payment.FeeAmount);
+        Assert.Equal(TotalAmount, payment.TotalAmount);
+        Assert.Equal(1, fixture.Adapter.PayCalls);
+        Assert.Single(fixture.Wallet.Holds);
+    }
+
+    [Fact]
+    public async Task PayAsync_SameKeyChangedService_ThrowsConflict()
+    {
+        var fixture = new Fixture();
+        await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        await Assert.ThrowsAsync<IdempotencyConflictException>(() =>
+            fixture.Orchestrator.PayAsync(fixture.Command with { BillerServiceId = Guid.NewGuid() }));
+
+        Assert.Equal(1, fixture.Idempotency.Count);
+        Assert.Equal(1, fixture.Adapter.PayCalls);
+    }
+
+    [Fact]
+    public async Task PayAsync_RequestCancelledAfterBillerSuccess_PersistsFinalResultWithNonCancelledToken()
+    {
+        var fixture = new Fixture();
+        using var cts = new CancellationTokenSource();
+        fixture.Adapter.OnPay = () => cts.Cancel();
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command, cts.Token);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        Assert.Equal(PaymentStatus.Completed, outcome.Status);
+        var postBillerSaves = fixture.PaymentStore.SaveCalls.Where(s => s.Status is PaymentStatus.Completed).ToList();
+        Assert.NotEmpty(postBillerSaves);
+        Assert.All(postBillerSaves, s => Assert.False(s.TokenCancelled));
+        Assert.NotEmpty(fixture.Idempotency.CompleteTokenCancelled);
+        Assert.All(fixture.Idempotency.CompleteTokenCancelled, cancelled => Assert.False(cancelled));
+    }
+
+    [Fact]
+    public async Task PayAsync_FailedReplay_ReturnsOriginalFailureReason()
+    {
+        var fixture = new Fixture(BillerPaymentStatus.Refused);
+
+        var first = await fixture.Orchestrator.PayAsync(fixture.Command);
+        var replay = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(first.PaymentId, replay.PaymentId);
+        Assert.Equal("biller refused", first.Reason);
+        Assert.Equal("biller refused", replay.Reason);
+        Assert.Equal(PaymentStatus.Refunded, replay.Status);
+        Assert.Equal(1, fixture.Adapter.PayCalls);
     }
 
     [Fact]
@@ -440,7 +552,8 @@ public class PaymentOrchestratorTests
             TimeSpan? billerTimeout = null,
             bool blockHold = false,
             bool hasFeeRule = true,
-            WalletResult? completionResult = null)
+            WalletResult? completionResult = null,
+            Exception? adapterFactoryException = null)
         {
             AccountId = Guid.NewGuid();
             ServiceId = service?.Id ?? Guid.NewGuid();
@@ -474,7 +587,7 @@ public class PaymentOrchestratorTests
                 Wallet,
                 WalletLocator,
                 FeeCalculation,
-                new FakeBillerAdapterFactory(Adapter),
+                new FakeBillerAdapterFactory(Adapter, adapterFactoryException),
                 PaymentStore,
                 new PaymentProcessingOptions
                 {
@@ -508,7 +621,7 @@ public class PaymentOrchestratorTests
 
     private sealed class FakeFeeCalculation : IFeeCalculation
     {
-        private readonly Money _fee;
+        private Money _fee;
         private readonly bool _hasRule;
         private readonly List<(Guid BillerServiceId, Money Amount)> _calls = [];
 
@@ -517,6 +630,8 @@ public class PaymentOrchestratorTests
             _fee = fee;
             _hasRule = hasRule;
         }
+
+        public void SetFee(Money fee) => _fee = fee;
 
         public IReadOnlyList<(Guid BillerServiceId, Money Amount)> Calls
         {
@@ -740,13 +855,23 @@ public class PaymentOrchestratorTests
     private sealed class FakeBillerAdapterFactory : IBillerAdapterFactory
     {
         private readonly IBillerAdapter _adapter;
+        private readonly Exception? _exception;
 
-        public FakeBillerAdapterFactory(IBillerAdapter adapter)
+        public FakeBillerAdapterFactory(IBillerAdapter adapter, Exception? exception = null)
         {
             _adapter = adapter;
+            _exception = exception;
         }
 
-        public IBillerAdapter Create(string billerCode) => _adapter;
+        public IBillerAdapter Create(string billerCode)
+        {
+            if (_exception is not null)
+            {
+                throw _exception;
+            }
+
+            return _adapter;
+        }
     }
 
     private sealed class FakeBillerAdapter : IBillerAdapter
@@ -766,6 +891,8 @@ public class PaymentOrchestratorTests
             _delay = delay;
             _exception = exception;
         }
+
+        public Action? OnPay { get; set; }
 
         public string BillerCode => "ELECTROCO";
 
@@ -808,6 +935,8 @@ public class PaymentOrchestratorTests
                 throw _exception;
             }
 
+            OnPay?.Invoke();
+
             return new BillerPaymentResult(
                 _status,
                 _status == BillerPaymentStatus.Refused ? null : "REF-1",
@@ -835,6 +964,8 @@ public class PaymentOrchestratorTests
             }
         }
 
+        public List<(PaymentStatus Status, bool TokenCancelled)> SaveCalls { get; } = [];
+
         public Task SaveAsync(
             Payment payment,
             CancellationToken cancellationToken = default)
@@ -842,6 +973,7 @@ public class PaymentOrchestratorTests
             lock (_saves)
             {
                 _saves.Add(payment.Status);
+                SaveCalls.Add((payment.Status, cancellationToken.IsCancellationRequested));
             }
 
             return Task.CompletedTask;
@@ -875,12 +1007,16 @@ public class PaymentOrchestratorTests
             Task.FromResult(
                 _entries.TryAdd((entry.AccountId, entry.Key), entry));
 
+        public List<bool> CompleteTokenCancelled { get; } = [];
+
         public Task CompleteAsync(
             Guid accountId,
             string key,
             Guid paymentId,
             CancellationToken cancellationToken = default)
         {
+            CompleteTokenCancelled.Add(cancellationToken.IsCancellationRequested);
+
             if (!_entries.TryGetValue((accountId, key), out var entry) ||
                 entry.PaymentId != paymentId)
             {

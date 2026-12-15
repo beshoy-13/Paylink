@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -66,7 +66,10 @@ public sealed class PaymentIdempotencyService
 
         // Do not rerun an uncertain side effect; retain InProgress for explicit handling.
         await processNewPayment(payment, cancellationToken);
-        await _store.CompleteAsync(request.AccountId, request.Key, payment.Id, cancellationToken);
+
+        // The side effect has already happened. Persist the idempotency result
+        // even if the original client request was cancelled/disconnected.
+        await _store.CompleteAsync(request.AccountId, request.Key, payment.Id, CancellationToken.None);
 
         return new PaymentIdempotencyResult(payment, PaymentIdempotencyStatus.Completed);
     }
@@ -80,20 +83,50 @@ public sealed class PaymentIdempotencyService
             throw new IdempotencyConflictException(existing.AccountId, existing.Key);
         }
 
-        return new PaymentIdempotencyResult(existing.Payment, existing.Status);
+        // If the idempotency row was not finalized but the payment is already in a
+        // terminal/decided state, replay the payment's real status. This avoids
+        // reporting "in progress" after a completed/failed/unknown outcome was
+        // persisted but CompleteAsync failed. Do not upgrade active processing.
+        var status = existing.Status;
+        if (status == PaymentIdempotencyStatus.InProgress &&
+            existing.Payment.Status is not PaymentStatus.Initiated
+                and not PaymentStatus.FundsHeld
+                and not PaymentStatus.SentToBiller)
+        {
+            status = PaymentIdempotencyStatus.Completed;
+        }
+
+        return new PaymentIdempotencyResult(existing.Payment, status);
     }
 
-    private static string CreateFingerprint(PaymentIdempotencyRequest request)
+    internal static string CreateFingerprint(PaymentIdempotencyRequest request)
     {
+        // Fingerprint only canonical client-controlled request fields.
+        // Fee/total are server-calculated and may change over time.
         var canonicalRequest = string.Join(
             '\n',
             request.AccountId.ToString("N"),
             request.AgentAccountId?.ToString("N") ?? string.Empty,
             request.BillerServiceId.ToString("N"),
             request.Amount.Amount.ToString("0.00", CultureInfo.InvariantCulture),
-            request.FeeAmount.Amount.ToString("0.00", CultureInfo.InvariantCulture),
-            request.TotalAmount.Amount.ToString("0.00", CultureInfo.InvariantCulture));
+            CanonicalizeFields(request.Fields));
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest)));
+    }
+
+    private static string CanonicalizeFields(IReadOnlyDictionary<string, string>? fields)
+    {
+        if (fields is null || fields.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        // Deterministic canonical form: sort keys (ordinal), then length-prefixed
+        // key/value pairs to avoid ambiguity when values contain '=' or newlines.
+        return string.Join(
+            '\n',
+            fields
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => $"{pair.Key.Length}:{pair.Key}={pair.Value?.Length ?? 0}:{pair.Value}"));
     }
 }
