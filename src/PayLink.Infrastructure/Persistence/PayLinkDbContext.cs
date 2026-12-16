@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MassTransit;
 
 using PayLink.Accounts;
 using PayLink.SharedKernel;
@@ -19,6 +20,10 @@ public class PayLinkDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.AddInboxStateEntity();
+        modelBuilder.AddOutboxMessageEntity();
+        modelBuilder.AddOutboxStateEntity();
 
         // Discover the module mappings owned by Infrastructure.
         ApplyModuleConfigurations(modelBuilder);
