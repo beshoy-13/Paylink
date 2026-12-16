@@ -242,6 +242,15 @@ public class ReconciliationServiceTests
         Assert.DoesNotContain(result.Items, i => i.ExternalReference == "R-FAILED-ABSENT");
     }
 
+
+    [Fact]
+    public async Task Listed_ButBillerSaysFailed_DoesNotComplete()
+    {
+        var p = AddPayment("R7", 350.00m, ReconciliationPaymentStatus.Unknown);
+        await RunAsync("R7,350.00,Failed,2026-12-14");
+        Assert.Equal(ReconciliationPaymentStatus.Unknown, _payments.Get(p.PaymentId).Status);
+    }
+
     private ReconcilablePayment AddPayment(string reference, decimal amount, ReconciliationPaymentStatus status)
     {
         var payment = new ReconcilablePayment(Guid.NewGuid(), AccountId, reference, Money.Of(amount), status);
