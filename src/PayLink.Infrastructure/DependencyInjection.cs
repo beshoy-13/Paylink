@@ -46,10 +46,13 @@ public static class DependencyInjection
             new SimulatedNotificationSender(NotificationChannel.Sms));
         services.AddSingleton<INotificationSender>(
             new SimulatedNotificationSender(NotificationChannel.Push));
-        services.AddSingleton(new NotificationOptions());
+        var notificationOptions =
+            configuration.GetSection("Notifications").Get<NotificationOptions>() ?? new NotificationOptions();
+        services.AddSingleton(notificationOptions);
         services.AddScoped<IRecipientDirectory, AccountRecipientDirectory>();
         services.AddScoped<INotificationDispatch, NotificationService>();
         services.AddScoped<PaymentNotificationHandler>();
+        services.AddHostedService<NotificationRetryHostedService>();
 
         var rabbitMq = configuration.GetSection("RabbitMq");
         services.AddMassTransit(bus =>
