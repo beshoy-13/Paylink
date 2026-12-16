@@ -33,6 +33,9 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.BillerReference)
                .HasMaxLength(255);
 
+        builder.Property(p => p.FailureReason)
+               .HasMaxLength(500);
+
         builder.Property(p => p.CreatedAt)
                .IsRequired();
 
