@@ -54,7 +54,7 @@ The following ownership boundaries define the intended initial design. They desc
 | **Notifications**      | Notification.                                                                                | Sends customer alerts (SMS, push, email) via templates on payment outcomes, retries failed deliveries, and tracks delivery status independently of payment success.                                                           |
 | **Reconciliation**     | SettlementFile, ReconciliationRun, and ReconciliationItem.                                   | Matches internal payment records against biller settlement files, helps resolve uncertain states where rules permit, and logs discrepancies for support review.                                                             |
 
-The `PaymentIdempotency` record and `(AccountId, Key)` database constraint shown in the design diagrams describe the intended persistence model. The current implementation is application-level only: it defines the store port and uses a process-local in-memory fake in tests. No durable database adapter or cross-process uniqueness guarantee is implemented or tested.
+The `PaymentIdempotency` record and `(AccountId, Key)` database constraint shown in the design diagrams are implemented by the Infrastructure EF Core mapping and PostgreSQL adapter. The adapter persists the claim and its payment atomically, and the unique `(AccountId, Key)` key provides cross-process concurrency control. Integration tests exercise the adapter against PostgreSQL.
 
 Audit events are a cross-cutting concern owned by the existing Payment Processing module; they do not form a ninth module.
 
