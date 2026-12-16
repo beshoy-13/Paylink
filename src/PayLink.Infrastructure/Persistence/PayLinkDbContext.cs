@@ -1,11 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 
+using PayLink.Accounts;
+using PayLink.SharedKernel;
+
 namespace PayLink.Infrastructure.Persistence;
 
 // Repository interfaces: owned by their respective modules.
-// Repository implementations: Infrastructure.
-// DbContext: Infrastructure.
-// Entity configurations: respective modules.
+// Repository implementations, DbContext, and EF Core mappings: Infrastructure.
+// Module domain assemblies do not reference EF Core.
 public class PayLinkDbContext : DbContext
 {
     public PayLinkDbContext(
@@ -18,13 +20,22 @@ public class PayLinkDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
-        // Discover entity configurations from each module.
+        // Discover the module mappings owned by Infrastructure.
         ApplyModuleConfigurations(modelBuilder);
     }
 
     private static void ApplyModuleConfigurations(
         ModelBuilder modelBuilder)
     {
-        // Module configurations will be registered here.
+        // All module mappings are registered at once.
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PayLinkDbContext).Assembly);
+    }
+
+    protected override void ConfigureConventions(
+    ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder
+            .Properties<Money>()
+            .HaveConversion<MoneyConverter>();
     }
 }
