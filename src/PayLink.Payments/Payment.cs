@@ -6,6 +6,11 @@ public sealed class Payment
 {
     private PaymentState _state = InitiatedPaymentState.Instance;
 
+    // Used only by the persistence layer to rehydrate an existing payment.
+    private Payment()
+    {
+    }
+
     public Payment(
         Guid id,
         Guid accountId,
