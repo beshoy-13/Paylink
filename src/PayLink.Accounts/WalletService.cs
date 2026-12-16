@@ -27,26 +27,37 @@ internal sealed class WalletService : IWalletOperations
         if (total <= Money.Zero)
             return WalletResult.Failed(WalletFailure.InvalidAmount);
 
-        var existing = await _repository.GetHoldByPaymentIdAsync(paymentId);
-        // handles repeated requests
-        if (existing is not null)
-            return existing.WalletId == walletId && existing.Amount == total
-                ? WalletResult.Success()
-                : WalletResult.Failed(WalletFailure.HoldMismatch); // same payment, different data
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var existing = await _repository.GetHoldByPaymentIdAsync(paymentId);
+            // handles repeated requests
+            if (existing is not null)
+                return existing.WalletId == walletId && existing.Amount == total
+                    ? WalletResult.Success()
+                    : WalletResult.Failed(WalletFailure.HoldMismatch); // same payment, different data
 
-        var balances = await GetBalancesAsync(walletId);
-        if (balances is null)
-            return WalletResult.Failed(WalletFailure.WalletNotFound);
-        if (balances.AvailableBalance < total)
-            return WalletResult.Failed(WalletFailure.InsufficientFunds);
+            var wallet = await _repository.GetWalletAsync(walletId);
+            if (wallet is null)
+                return WalletResult.Failed(WalletFailure.WalletNotFound);
 
-        var now = DateTimeOffset.UtcNow;
-        _repository.AddHold(new Hold(walletId, paymentId, total, now));
-        _repository.AddEntry(new LedgerEntry(walletId, total, LedgerEntryType.Hold, now,
-                                            paymentId: paymentId));
-        await _repository.SaveChangesAsync();
+            var balances = await GetBalancesAsync(walletId);
+            if (balances is null)
+                return WalletResult.Failed(WalletFailure.WalletNotFound);
+            if (balances.AvailableBalance < total)
+                return WalletResult.Failed(WalletFailure.InsufficientFunds);
 
-        return WalletResult.Success();
+            var now = DateTimeOffset.UtcNow;
+            wallet.Touch();  // for hard case 4 (increment version)
+            _repository.AddHold(new Hold(walletId, paymentId, total, now));
+            _repository.AddEntry(new LedgerEntry(walletId, total, LedgerEntryType.Hold, now,
+                                                paymentId: paymentId));
+
+            if (await _repository.TrySaveAsync())
+                return WalletResult.Success();
+        }
+
+        return WalletResult.Failed(WalletFailure.ConcurrentUpdate);
+
     }
 
     public async Task<WalletResult> ReleaseHoldAsync(Guid paymentId)

@@ -120,7 +120,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
             AccountStatus.Active,
             DateTimeOffset.UtcNow);
 
-        return (account, new Wallet(Guid.NewGuid(), accountId));
+        return (account, new Wallet(Guid.NewGuid(), accountId, 0));
     }
 
     internal static LedgerEntry Entry(
