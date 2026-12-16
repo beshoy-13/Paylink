@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 
 using PayLink.Accounts;
 using PayLink.Payments;
@@ -56,6 +56,97 @@ public class PaymentIdempotencyTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_SameFieldsDifferentInsertionOrder_Replays()
+    {
+        var store = new InMemoryPaymentIdempotencyStore();
+        var service = new PaymentIdempotencyService(store);
+        var first = await service.ExecuteAsync(
+            CreateRequest(fields: new Dictionary<string, string> { ["meter"] = "123", ["customer"] = "A" }),
+            (_, _) => Task.CompletedTask);
+        var replay = await service.ExecuteAsync(
+            CreateRequest(fields: new Dictionary<string, string> { ["customer"] = "A", ["meter"] = "123" }),
+            (_, _) => throw new InvalidOperationException("duplicate should not be processed"));
+
+        Assert.Equal(first.Payment.Id, replay.Payment.Id);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DifferentFieldValue_ConflictsAndDoesNotProcess()
+    {
+        var store = new InMemoryPaymentIdempotencyStore();
+        var service = new PaymentIdempotencyService(store);
+        await service.ExecuteAsync(
+            CreateRequest(fields: new Dictionary<string, string> { ["meter"] = "123" }),
+            (_, _) => Task.CompletedTask);
+
+        var calls = 0;
+        await Assert.ThrowsAsync<IdempotencyConflictException>(() =>
+            service.ExecuteAsync(
+                CreateRequest(fields: new Dictionary<string, string> { ["meter"] = "999" }),
+                (_, _) => { calls++; return Task.CompletedTask; }));
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DifferentFieldName_Conflicts()
+    {
+        var store = new InMemoryPaymentIdempotencyStore();
+        var service = new PaymentIdempotencyService(store);
+        await service.ExecuteAsync(
+            CreateRequest(fields: new Dictionary<string, string> { ["meter"] = "123" }),
+            (_, _) => Task.CompletedTask);
+
+        await Assert.ThrowsAsync<IdempotencyConflictException>(() =>
+            service.ExecuteAsync(
+                CreateRequest(fields: new Dictionary<string, string> { ["accountNumber"] = "123" }),
+                (_, _) => Task.CompletedTask));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CompletedPaymentWithInProgressIdempotencyRecord_ReplaysCompleted()
+    {
+        var store = new InMemoryPaymentIdempotencyStore();
+        var service = new PaymentIdempotencyService(store);
+        var request = CreateRequest();
+        Payment? created = null;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ExecuteAsync(request, (payment, _) =>
+            {
+                created = payment;
+                payment.TransitionTo(PaymentStatus.FundsHeld);
+                payment.TransitionTo(PaymentStatus.SentToBiller);
+                payment.TransitionTo(PaymentStatus.Completed);
+                throw new InvalidOperationException("completion failed");
+            }));
+
+        var replay = await service.ExecuteAsync(request, (_, _) => throw new InvalidOperationException("must not process"));
+
+        Assert.Equal(created!.Id, replay.Payment.Id);
+        Assert.Equal(PaymentStatus.Completed, replay.Payment.Status);
+        Assert.Equal(PaymentIdempotencyStatus.Completed, replay.Status);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_FailedPaymentWithInProgressIdempotencyRecord_ReplaysFailureReason()
+    {
+        var store = new InMemoryPaymentIdempotencyStore();
+        var service = new PaymentIdempotencyService(store);
+        var request = CreateRequest();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ExecuteAsync(request, (payment, _) =>
+            {
+                payment.TransitionTo(PaymentStatus.Rejected, "fraud");
+                throw new InvalidOperationException("completion failed");
+            }));
+
+        var replay = await service.ExecuteAsync(request, (_, _) => throw new InvalidOperationException("must not process"));
+
+        Assert.Equal(PaymentStatus.Rejected, replay.Payment.Status);
+        Assert.Equal("fraud", replay.Payment.FailureReason);
+        Assert.Equal(PaymentIdempotencyStatus.Completed, replay.Status);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_DuplicateWithDifferentPayloadThrowsConflict()
     {
         var store = new InMemoryPaymentIdempotencyStore();
@@ -82,16 +173,14 @@ public class PaymentIdempotencyTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ChangesToPaymentDefiningFieldsConflict()
+    public async Task ExecuteAsync_ChangedClientControlledFieldsConflict()
     {
         var original = CreateRequest();
         var changedRequests = new[]
         {
             original with { AgentAccountId = Guid.NewGuid() },
             original with { BillerServiceId = Guid.NewGuid() },
-            original with { Amount = Money.Of(351m) },
-            original with { FeeAmount = Money.Of(3m) },
-            original with { TotalAmount = Money.Of(353.5m) }
+            original with { Amount = Money.Of(351m) }
         };
 
         foreach (var changedRequest in changedRequests)
@@ -105,6 +194,24 @@ public class PaymentIdempotencyTests
                 () => service.ExecuteAsync(changedRequest, (_, _) => Task.CompletedTask));
             Assert.Equal(1, store.Count);
         }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SameRequestWithChangedCalculatedFee_ReplaysOriginalPayment()
+    {
+        var store = new InMemoryPaymentIdempotencyStore();
+        var service = new PaymentIdempotencyService(store);
+        var request = CreateRequest();
+
+        var first = await service.ExecuteAsync(request, (_, _) => Task.CompletedTask);
+        var replay = await service.ExecuteAsync(
+            request with { FeeAmount = Money.Of(9.99m), TotalAmount = Money.Of(359.99m) },
+            (_, _) => throw new InvalidOperationException("duplicate should not be processed"));
+
+        Assert.Equal(first.Payment.Id, replay.Payment.Id);
+        Assert.Equal(Money.Of(2.5m), replay.Payment.FeeAmount);
+        Assert.Equal(Money.Of(352.5m), replay.Payment.TotalAmount);
+        Assert.Equal(1, store.Count);
     }
 
     [Fact]
@@ -210,7 +317,8 @@ public class PaymentIdempotencyTests
 
     private static PaymentIdempotencyRequest CreateRequest(
         Guid? accountId = null,
-        decimal amount = 350m) =>
+        decimal amount = 350m,
+        IReadOnlyDictionary<string, string>? fields = null) =>
         new(
             accountId ?? Guid.Parse("c9188493-1a66-4f34-8838-57bb3d94b442"),
             "request-123",
@@ -218,7 +326,8 @@ public class PaymentIdempotencyTests
             Guid.Parse("15ce91fc-710a-46a1-a1ec-c72c33852fb1"),
             Money.Of(amount),
             Money.Of(2.5m),
-            Money.Of(amount + 2.5m));
+            Money.Of(amount + 2.5m),
+            fields);
 
     private sealed class InMemoryPaymentIdempotencyStore : IPaymentIdempotencyStore
     {
