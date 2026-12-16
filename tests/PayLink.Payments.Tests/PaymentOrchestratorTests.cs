@@ -1,10 +1,17 @@
 ﻿using System.Collections.Concurrent;
 
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
+using PayLink.Infrastructure;
+using PayLink.Notifications;
 using PayLink.Payments;
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Events;
 
 namespace PayLink.Payments.Tests;
 
@@ -50,6 +57,7 @@ public class PaymentOrchestratorTests
         Assert.Equal(0, fixture.Wallet.Releases);
         Assert.Equal(1, fixture.Adapter.PayCalls);
         Assert.Equal(1, fixture.Idempotency.Count);
+        Assert.IsType<PaymentCompleted>(Assert.Single(RecordedEvents(fixture).Events));
 
         Assert.Equal(
             new[]
@@ -59,6 +67,46 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Completed
             },
             fixture.PaymentStore.Saves);
+    }
+
+    [Fact]
+    public async Task PayAsync_CompletedPaymentDispatchesNotificationAndSurvivesDeliveryFailure()
+    {
+        var accountId = Guid.NewGuid();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddInfrastructure(new ConfigurationBuilder().Build());
+        services.RemoveAll<IRecipientDirectory>();
+        services.AddSingleton<IRecipientDirectory>(new TestRecipientDirectory(
+            accountId,
+            new RecipientContact("+201000000000", "push-token")));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var repository = scope.ServiceProvider.GetRequiredService<INotificationRepository>();
+        var senders = scope.ServiceProvider.GetServices<INotificationSender>()
+            .ToDictionary(sender => sender.Channel);
+        var sms = Assert.IsType<SimulatedNotificationSender>(senders[NotificationChannel.Sms]);
+        var push = Assert.IsType<SimulatedNotificationSender>(senders[NotificationChannel.Push]);
+        sms.IsDown = true;
+
+        var fixture = new Fixture(
+            eventPublisher: scope.ServiceProvider.GetRequiredService<IEventPublisher>(),
+            accountId: accountId);
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        Assert.Equal(2, (await repository.GetByPaymentAsync(outcome.PaymentId!.Value)).Count);
+        Assert.Empty(sms.Sent);
+        Assert.Single(push.Sent);
+        var saved = await repository.GetByPaymentAsync(outcome.PaymentId.Value);
+        Assert.Equal(
+            NotificationStatus.Pending,
+            saved.Single(notification => notification.Channel == NotificationChannel.Sms).Status);
+        Assert.Equal(
+            NotificationStatus.Delivered,
+            saved.Single(notification => notification.Channel == NotificationChannel.Push).Status);
     }
 
     [Fact]
@@ -253,6 +301,11 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Refunded
             },
             fixture.PaymentStore.Saves);
+        var refundedEvent = Assert.IsType<PaymentRefunded>(
+            Assert.Single(RecordedEvents(fixture).Events));
+        Assert.Equal(outcome.PaymentId, refundedEvent.PaymentId);
+        Assert.Equal(TotalAmount, refundedEvent.RefundedAmount);
+        Assert.Equal("biller refused", refundedEvent.Reason);
 
         var payment = fixture.Idempotency.FindPayment(outcome.PaymentId!.Value)!.Payment;
         Assert.Equal("biller refused", payment.FailureReason);
@@ -284,6 +337,10 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Unknown
             },
             fixture.PaymentStore.Saves);
+        var processingEvent = Assert.IsType<PaymentProcessing>(
+            Assert.Single(RecordedEvents(fixture).Events));
+        Assert.Equal(outcome.PaymentId, processingEvent.PaymentId);
+        Assert.Equal(BillAmount, processingEvent.Amount);
     }
 
     [Fact]
@@ -403,6 +460,7 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Completed
             },
             fixture.PaymentStore.Saves);
+        Assert.IsType<PaymentCompleted>(Assert.Single(RecordedEvents(fixture).Events));
     }
 
     [Fact]
@@ -434,6 +492,19 @@ public class PaymentOrchestratorTests
 
         Assert.Equal(1, fixture.Idempotency.Count);
         Assert.Equal(1, fixture.Adapter.PayCalls);
+    }
+
+    [Fact]
+    public async Task PayAsync_EventPublicationFailure_DoesNotFailCompletedPayment()
+    {
+        var publisher = new RecordingEventPublisher { ThrowOnPublish = true };
+        var fixture = new Fixture(eventPublisher: publisher);
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        Assert.Equal(PaymentStatus.Completed, outcome.Status);
+        Assert.Single(publisher.Events);
     }
 
     [Fact]
@@ -680,9 +751,11 @@ public class PaymentOrchestratorTests
             bool blockHold = false,
             bool hasFeeRule = true,
             WalletResult? completionResult = null,
-            Exception? adapterFactoryException = null)
+            Exception? adapterFactoryException = null,
+            IEventPublisher? eventPublisher = null,
+            Guid? accountId = null)
         {
-            AccountId = Guid.NewGuid();
+            AccountId = accountId ?? Guid.NewGuid();
             ServiceId = service?.Id ?? Guid.NewGuid();
             WalletId = Guid.NewGuid();
 
@@ -705,6 +778,7 @@ public class PaymentOrchestratorTests
                 fraudDecision ?? FraudAssessmentDecision.Allow());
             WalletLocator = new FakeWalletLocator(
                 walletExists ? WalletId : null);
+            EventPublisher = eventPublisher ?? new RecordingEventPublisher();
 
             Orchestrator = new PaymentOrchestrator(
                 new PaymentIdempotencyService(Idempotency),
@@ -719,7 +793,8 @@ public class PaymentOrchestratorTests
                 new PaymentProcessingOptions
                 {
                     BillerTimeout = billerTimeout ?? TimeSpan.FromSeconds(10)
-                });
+                },
+                eventPublisher: EventPublisher);
 
             Command = new PaymentCommand(
                 AccountId,
@@ -739,11 +814,42 @@ public class PaymentOrchestratorTests
         public FakeBillerCatalog Catalog { get; }
         public FakeFraudAssessment Fraud { get; }
         public FakeWalletLocator WalletLocator { get; }
+        public IEventPublisher EventPublisher { get; }
         public PaymentOrchestrator Orchestrator { get; }
         public PaymentCommand Command { get; }
 
         private static BillerServiceInfo DefaultService(Guid id) =>
             new(id, "ELECTROCO", "ELEC-1", true, Money.Of(5m), Money.Of(10_000m));
+    }
+
+    private static RecordingEventPublisher RecordedEvents(Fixture fixture) =>
+        Assert.IsType<RecordingEventPublisher>(fixture.EventPublisher);
+
+    private sealed class RecordingEventPublisher : IEventPublisher
+    {
+        public List<object?> Events { get; } = [];
+        public bool ThrowOnPublish { get; init; }
+
+        public Task PublishAsync<TEvent>(
+            TEvent domainEvent,
+            CancellationToken cancellationToken = default)
+        {
+            Events.Add(domainEvent);
+            if (ThrowOnPublish)
+            {
+                throw new InvalidOperationException("Simulated event handler failure.");
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class TestRecipientDirectory(Guid accountId, RecipientContact contact) : IRecipientDirectory
+    {
+        public Task<RecipientContact?> FindAsync(
+            Guid requestedAccountId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(requestedAccountId == accountId ? contact : null);
     }
 
     private sealed class FakeFeeCalculation : IFeeCalculation
