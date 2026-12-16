@@ -137,6 +137,15 @@ public sealed class ReconciliationService(
                 Notes: $"Internal {payment.Amount.Amount:0.00} vs settlement {record.Amount.Amount:0.00}.");
         }
 
+        if (!string.Equals(record.Status, "Completed", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ReconciliationItem(
+                Guid.NewGuid(), runId, payment.PaymentId, record.Reference,
+                payment.Amount, record.Amount, ReconciliationMatchStatus.StatusMismatch,
+                Money.Zero, RequiresSupportReview: true,
+                Notes: $"Biller reports status '{record.Status}'.");
+        }
+
         if (payment.Status == ReconciliationPaymentStatus.Unknown)
         {
             await payments.ConfirmUnknownPaymentAsync(payment.PaymentId, cancellationToken);

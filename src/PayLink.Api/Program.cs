@@ -1,6 +1,7 @@
 using PayLink.Accounts;
 using PayLink.Api.Infrastructure;
 using PayLink.Infrastructure;
+using PayLink.Fees;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
@@ -8,6 +9,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();                       // RFC 9457 error bodies
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddFeesModule(builder.Configuration);
 
 
 // Each module owner adds ONE line when their module is ready:

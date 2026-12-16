@@ -22,7 +22,8 @@ public enum ReconciliationMatchStatus
     UnknownResolvedFailed,
     MissingInSettlement,
     AmountMismatch,
-    UnknownToPayLink
+    UnknownToPayLink,
+    StatusMismatch
 }
 
 public enum ReconciliationPaymentStatus
