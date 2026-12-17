@@ -55,8 +55,6 @@ public class ReconciliationServiceTests
         Assert.Equal(ReconciliationMatchStatus.FailedInPayLink, item.MatchStatus);
         Assert.True(item.RequiresSupportReview);
         Assert.Equal(ReconciliationPaymentStatus.Failed, _payments.Get(r2.PaymentId).Status);
-        Assert.Empty(_payments.ConfirmedPayments);
-        Assert.Empty(_payments.FailedAndRefundedPayments);
     }
 
     // US-32 "Hard case 7": also applies when Failed already transitioned to Refunded immediately.
@@ -74,9 +72,9 @@ public class ReconciliationServiceTests
         Assert.Equal(ReconciliationPaymentStatus.Refunded, _payments.Get(r2.PaymentId).Status);
     }
 
-    // US-32 "Unknown, in file": R3 Unknown and listed -> Unknown -> Completed, hold finalized, customer notified.
+    // Unknown payment rows are discrepancies; reconciliation never changes payment or hold state.
     [Fact]
-    public async Task UnknownInFile_ConfirmedToCompleted()
+    public async Task UnknownInFile_RequiresSupportReviewAndStateRemainsUnknown()
     {
         var r3 = AddPayment("R3", 350.00m, ReconciliationPaymentStatus.Unknown);
 
@@ -84,15 +82,15 @@ public class ReconciliationServiceTests
 
         Assert.True(result.Succeeded);
         var item = Assert.Single(result.Items);
-        Assert.Equal(ReconciliationMatchStatus.UnknownResolvedCompleted, item.MatchStatus);
-        Assert.False(item.RequiresSupportReview);
-        Assert.Equal(ReconciliationPaymentStatus.Completed, _payments.Get(r3.PaymentId).Status);
-        Assert.Single(_payments.ConfirmedPayments, r3.PaymentId);
+        Assert.Equal(ReconciliationMatchStatus.StatusMismatch, item.MatchStatus);
+        Assert.True(item.RequiresSupportReview);
+        Assert.Equal(ReconciliationPaymentStatus.Unknown, _payments.Get(r3.PaymentId).Status);
+        Assert.Contains("no payment state was changed", item.Notes, StringComparison.OrdinalIgnoreCase);
     }
 
-    // US-32 "Unknown, absent": R4 Unknown and not listed -> Unknown -> Failed -> Refunded; recorded in report.
+    // An Unknown payment absent from settlement remains unchanged and is flagged for support.
     [Fact]
-    public async Task UnknownAbsent_FailedAndRefundedAndRecordedInReport()
+    public async Task UnknownAbsent_RequiresSupportReviewAndStateRemainsUnknown()
     {
         AddPayment("R1", 350.00m, ReconciliationPaymentStatus.Completed);
         var r4 = AddPayment("R4", 120.00m, ReconciliationPaymentStatus.Unknown);
@@ -104,10 +102,9 @@ public class ReconciliationServiceTests
         Assert.Equal(r4.PaymentId, r4Item.PaymentId);
         Assert.Equal(Money.Of(120.00m), r4Item.InternalAmount);
         Assert.Null(r4Item.ExternalAmount);
-        Assert.Equal(ReconciliationMatchStatus.UnknownResolvedFailed, r4Item.MatchStatus);
-        Assert.False(r4Item.RequiresSupportReview);
-        Assert.Equal(ReconciliationPaymentStatus.Refunded, _payments.Get(r4.PaymentId).Status);
-        Assert.Single(_payments.FailedAndRefundedPayments);
+        Assert.Equal(ReconciliationMatchStatus.StatusMismatch, r4Item.MatchStatus);
+        Assert.True(r4Item.RequiresSupportReview);
+        Assert.Equal(ReconciliationPaymentStatus.Unknown, _payments.Get(r4.PaymentId).Status);
     }
 
     // US-32 "Completed, absent": R5 Completed and not listed -> flagged; state not changed.
@@ -178,8 +175,6 @@ public class ReconciliationServiceTests
         Assert.Empty(result.Items);
         Assert.NotNull(result.Error);
         Assert.Equal(ReconciliationPaymentStatus.Unknown, _payments.Get(r3.PaymentId).Status);
-        Assert.Empty(_payments.ConfirmedPayments);
-        Assert.Empty(_payments.FailedAndRefundedPayments);
         Assert.Contains(_logger.Entries, e => e.Level >= LogLevel.Error);
     }
 
@@ -203,8 +198,7 @@ public class ReconciliationServiceTests
         Assert.True(second.IsDuplicate);
         Assert.Equal(first.Run!.Id, second.Run!.Id);
         Assert.Single(second.Items);
-        Assert.Single(_payments.ConfirmedPayments);
-        Assert.Equal(ReconciliationPaymentStatus.Completed, _payments.Get(r3.PaymentId).Status);
+        Assert.Equal(ReconciliationPaymentStatus.Unknown, _payments.Get(r3.PaymentId).Status);
     }
 
     [Fact]
@@ -234,8 +228,8 @@ public class ReconciliationServiceTests
         Assert.Equal(7, result.Items.Count);
         Assert.Equal(ReconciliationMatchStatus.Matched, Item(result, "R1").MatchStatus);
         Assert.Equal(ReconciliationMatchStatus.FailedInPayLink, Item(result, "R2").MatchStatus);
-        Assert.Equal(ReconciliationMatchStatus.UnknownResolvedCompleted, Item(result, "R3").MatchStatus);
-        Assert.Equal(ReconciliationMatchStatus.UnknownResolvedFailed, Item(result, "R4").MatchStatus);
+        Assert.Equal(ReconciliationMatchStatus.StatusMismatch, Item(result, "R3").MatchStatus);
+        Assert.Equal(ReconciliationMatchStatus.StatusMismatch, Item(result, "R4").MatchStatus);
         Assert.Equal(ReconciliationMatchStatus.MissingInSettlement, Item(result, "R5").MatchStatus);
         Assert.Equal(ReconciliationMatchStatus.AmountMismatch, Item(result, "R6").MatchStatus);
         Assert.Equal(ReconciliationMatchStatus.UnknownToPayLink, Item(result, "R7").MatchStatus);

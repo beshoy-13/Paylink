@@ -25,6 +25,11 @@ public sealed class InMemoryReconciliationRepository : IReconciliationRepository
         return Task.FromResult(run);
     }
 
+    public Task<ReconciliationRun?> FindRunByIdAsync(
+        Guid reconciliationRunId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(_runsByFileId.Values.FirstOrDefault(run => run.Id == reconciliationRunId));
+
     public Task<IReadOnlyList<ReconciliationItem>> GetItemsByRunAsync(
         Guid reconciliationRunId,
         CancellationToken cancellationToken = default) =>

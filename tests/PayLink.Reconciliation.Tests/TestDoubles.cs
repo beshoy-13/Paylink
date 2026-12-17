@@ -17,9 +17,6 @@ internal sealed class FakePaymentReconciliationPort : IPaymentReconciliationPort
 {
     private readonly Dictionary<Guid, ReconcilablePayment> _payments = new();
 
-    public List<Guid> ConfirmedPayments { get; } = [];
-    public List<(Guid PaymentId, string Reason)> FailedAndRefundedPayments { get; } = [];
-
     public void Add(ReconcilablePayment payment) => _payments[payment.PaymentId] = payment;
 
     public ReconcilablePayment Get(Guid paymentId) => _payments[paymentId];
@@ -29,35 +26,6 @@ internal sealed class FakePaymentReconciliationPort : IPaymentReconciliationPort
         DateOnly settlementDate,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ReconcilablePayment>>(_payments.Values.ToList());
-
-    public Task ConfirmUnknownPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default)
-    {
-        var payment = _payments[paymentId];
-        if (payment.Status != ReconciliationPaymentStatus.Unknown)
-        {
-            throw new InvalidOperationException($"Expected Unknown payment, was {payment.Status}.");
-        }
-
-        _payments[paymentId] = payment with { Status = ReconciliationPaymentStatus.Completed };
-        ConfirmedPayments.Add(paymentId);
-        return Task.CompletedTask;
-    }
-
-    public Task FailAndRefundUnknownPaymentAsync(
-        Guid paymentId,
-        string reason,
-        CancellationToken cancellationToken = default)
-    {
-        var payment = _payments[paymentId];
-        if (payment.Status != ReconciliationPaymentStatus.Unknown)
-        {
-            throw new InvalidOperationException($"Expected Unknown payment, was {payment.Status}.");
-        }
-
-        _payments[paymentId] = payment with { Status = ReconciliationPaymentStatus.Refunded };
-        FailedAndRefundedPayments.Add((paymentId, reason));
-        return Task.CompletedTask;
-    }
 }
 
 internal sealed class RecordingLogger<T> : ILogger<T>

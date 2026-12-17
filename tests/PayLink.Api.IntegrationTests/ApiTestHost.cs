@@ -15,7 +15,10 @@ internal static class ApiTestHost
 {
     private const string TestAuthenticationScheme = "IntegrationTest";
 
-    public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null) =>
+    public static WebApplicationFactory<Program> CreateFactory(
+        bool authenticate = false,
+        string? role = null,
+        Action<IServiceCollection>? configureServices = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
@@ -34,6 +37,8 @@ internal static class ApiTestHost
                             TestAuthenticationScheme,
                             options => options.Role = role);
                 }
+
+                configureServices?.Invoke(services);
             }));
 }
 

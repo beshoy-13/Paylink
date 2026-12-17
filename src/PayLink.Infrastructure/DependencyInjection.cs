@@ -16,6 +16,7 @@ using PayLink.Infrastructure.Persistence;
 using PayLink.Infrastructure.Repositories;
 using PayLink.Notifications;
 using PayLink.Payments;
+using PayLink.Reconciliation;
 using PayLink.SharedKernel.Events;
 
 
@@ -40,6 +41,9 @@ public static class DependencyInjection
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
         services.AddScoped<IPaymentStore, EfPaymentStore>();
+        services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
+        services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
+        services.AddScoped<IReconciliation, ReconciliationService>();
         services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
         services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddSingleton<PaymentLimitOptions>(provider =>
