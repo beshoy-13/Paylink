@@ -106,7 +106,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
 
     // ---------- helpers ----------
 
-    private static (Account Account, Wallet Wallet) NewAccountWithWallet()
+    internal static (Account Account, Wallet Wallet) NewAccountWithWallet(AccountRole role = AccountRole.Customer)
     {
         var accountId = Guid.NewGuid();
         var account = new Account(
@@ -115,15 +115,15 @@ public class WalletBalanceTests(PostgresFixture postgres)
             $"{accountId:N}@test.com",
             accountId.ToString("N"),
             "hash",
-            AccountRole.Customer,
+            role,
             VerificationLevel.Basic,
             AccountStatus.Active,
             DateTimeOffset.UtcNow);
 
-        return (account, new Wallet(Guid.NewGuid(), accountId));
+        return (account, new Wallet(Guid.NewGuid(), accountId, 0));
     }
 
-    private static LedgerEntry Entry(
+    internal static LedgerEntry Entry(
         Guid walletId,
         decimal amount,
         LedgerEntryType type,
@@ -134,7 +134,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
                topUpId, paymentId, null, description);
 
     // Saves rows using its own context, so each test reads back through a fresh one.
-    private async Task SeedAsync(params object[] entities)
+    internal async Task SeedAsync(params object[] entities)
     {
         await using var db = postgres.CreateDbContext();
         db.AddRange(entities);

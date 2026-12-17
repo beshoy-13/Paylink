@@ -6,12 +6,16 @@ internal sealed class Wallet
     {
     }
 
-    public Wallet(Guid id, Guid accountId)
+    public Wallet(Guid id, Guid accountId, int version)
     {
         Id = id;
         AccountId = accountId;
+        Version = version;
+
     }
 
     public Guid Id { get; private set; }
     public Guid AccountId { get; private set; }
+    public int Version { get; private set; }
+    public void Touch() => Version++;
 }

@@ -19,5 +19,7 @@ internal class WalletConfiguration : IEntityTypeConfiguration<Wallet>
         .HasForeignKey<Wallet>(w => w.AccountId)
         .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(w => w.Version).IsConcurrencyToken();
+
     }
 }
