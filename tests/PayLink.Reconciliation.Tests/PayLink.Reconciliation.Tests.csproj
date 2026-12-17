@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PayLink.Reconciliation\PayLink.Reconciliation.csproj" />
+    <ProjectReference Include="..\..\src\PayLink.SharedKernel\PayLink.SharedKernel.csproj" />
   </ItemGroup>
 
 </Project>
