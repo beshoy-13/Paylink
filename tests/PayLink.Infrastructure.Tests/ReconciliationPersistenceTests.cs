@@ -38,7 +38,7 @@ public sealed class ReconciliationPersistenceTests(PostgresFixture postgres)
         db.AddRange(
             account,
             wallet,
-            WalletBalanceTests.Entry(wallet.Id, 500m, LedgerEntryType.TopUp, topUpId: Guid.NewGuid()),
+            WalletBalanceTests.Entry(wallet.Id, 500m, LedgerEntryType.TopUp),
             payment);
         await db.SaveChangesAsync();
 
