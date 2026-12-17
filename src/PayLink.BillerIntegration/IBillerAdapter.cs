@@ -28,7 +28,8 @@ public enum BillerPaymentStatus
     Succeeded,
     Refused,
     Accepted,
-    Unknown
+    Unknown,
+    NotFound
 }
 
 public sealed record BillerPaymentResult(BillerPaymentStatus Status, string? BillerReference, string? Reason);

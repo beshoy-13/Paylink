@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 using PayLink.Accounts;
+using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Infrastructure.Events;
 using PayLink.Infrastructure.Fees;
@@ -37,8 +38,20 @@ public static class DependencyInjection
         // each request gets its own database connection
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
-        services.AddScoped<IPaymentStore, EfPaymentStore>();
+        services.AddScoped<EfPaymentStore>();
+        services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<EfPaymentStore>());
+        services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
         services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
+        services.TryAddSingleton<IBillerAdapterFactory>(
+            sp => new BillerAdapterFactory(sp.GetServices<IBillerAdapter>()));
+
+        var recoveryOptions =
+            configuration.GetSection("Payments:Recovery").Get<PaymentRecoveryOptions>() ??
+            new PaymentRecoveryOptions();
+        services.TryAddSingleton(new PaymentProcessingOptions());
+        services.AddSingleton(recoveryOptions);
+        services.AddScoped<PaymentRecoveryService>();
+        services.AddHostedService<PaymentRecoveryHostedService>();
 
         // Notifications use the module's existing in-memory development adapters.
         services.AddSingleton<INotificationRepository, InMemoryNotificationRepository>();

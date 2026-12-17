@@ -41,6 +41,17 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 
         builder.Property(p => p.CompletedAt);
 
+        builder.Property(p => p.UnknownAt);
+        builder.Property(p => p.RecoveryAttempts)
+               .HasDefaultValue(0)
+               .IsRequired();
+        builder.Property(p => p.NextRecoveryAt);
+        builder.Property(p => p.RecoveryClaimToken)
+               .IsConcurrencyToken();
+        builder.Property(p => p.RecoveryClaimedBy)
+               .HasMaxLength(200);
+        builder.Property(p => p.RecoveryLeaseExpiresAt);
+
         // Status is derived from the state object, so it is not a separate
         // mapped property. The state itself is persisted in the Status column.
         builder.Ignore(p => p.Status);
@@ -55,6 +66,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 
         builder.HasIndex(p => p.AccountId);
         builder.HasIndex(p => p.BillerServiceId);
+        builder.HasIndex(p => p.NextRecoveryAt);
     }
 
     private static PaymentState StateFromDatabase(string value) => value switch

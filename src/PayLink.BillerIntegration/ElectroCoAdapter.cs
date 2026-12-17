@@ -65,19 +65,19 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
 
     private static async Task<BillerPaymentResult> ReadPaymentAsync(
         Func<Task<HttpResponseMessage>> send,
-        bool noSuchPaymentMeansRefused,
+        bool noSuchPaymentMeansNotFound,
         CancellationToken cancellationToken)
     {
         try
         {
             using HttpResponseMessage response = await send();
 
-            if (noSuchPaymentMeansRefused && response.StatusCode == HttpStatusCode.NotFound)
+            if (noSuchPaymentMeansNotFound && response.StatusCode == HttpStatusCode.NotFound)
             {
                 ElectroCoPaymentReply? missing = await response.Content.ReadFromJsonAsync<ElectroCoPaymentReply>(cancellationToken);
 
                 return missing?.Status == NotFoundStatus
-                    ? new BillerPaymentResult(BillerPaymentStatus.Refused, null, missing.Reason ?? "Payment not found at biller")
+                    ? new BillerPaymentResult(BillerPaymentStatus.NotFound, null, missing.Reason ?? "Payment not found at biller")
                     : NoUsableAnswer();
             }
 
@@ -94,6 +94,7 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
             {
                 "succeeded" => BillerPaymentStatus.Succeeded,
                 "refused" => BillerPaymentStatus.Refused,
+                NotFoundStatus => BillerPaymentStatus.NotFound,
                 _ => BillerPaymentStatus.Unknown
             };
 

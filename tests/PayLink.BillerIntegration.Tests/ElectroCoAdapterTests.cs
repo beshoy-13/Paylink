@@ -120,13 +120,13 @@ public class ElectroCoAdapterTests
     }
 
     [Fact]
-    public async Task GetStatusAsync_BillerSaysNoSuchPayment_ReturnsRefused()
+    public async Task GetStatusAsync_BillerSaysNoSuchPayment_ReturnsNotFound()
     {
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(NotFoundBody, HttpStatusCode.NotFound));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
 
-        Assert.Equal(BillerPaymentStatus.Refused, result.Status);
+        Assert.Equal(BillerPaymentStatus.NotFound, result.Status);
         Assert.Equal("Payment not found", result.Reason);
     }
 
