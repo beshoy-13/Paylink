@@ -64,12 +64,9 @@ public static class DependencyInjection
             bus.AddEntityFrameworkOutbox<PayLinkDbContext>(outbox =>
             {
                 outbox.UsePostgres();
-                outbox.UseBusOutbox(options =>
-                    options.ConfigureDeliveryRetry(retry =>
-                        retry.Intervals(
-                            TimeSpan.FromSeconds(1),
-                            TimeSpan.FromSeconds(5),
-                            TimeSpan.FromSeconds(30))));
+                // Bus outbox delivery retry configuration (ConfigureDeliveryRetry) is a MassTransit 9 API.
+                // On MassTransit 8 the delivery service retries failed outbox deliveries on subsequent sweeps.
+                outbox.UseBusOutbox();
             });
 
             bus.AddConfigureEndpointsCallback((context, _, endpoint) =>
