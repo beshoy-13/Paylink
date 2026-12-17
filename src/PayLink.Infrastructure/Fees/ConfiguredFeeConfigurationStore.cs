@@ -4,12 +4,27 @@ using PayLink.Fees;
 
 namespace PayLink.Infrastructure.Fees;
 
-internal sealed class ConfiguredFeeConfigurationStore(
-    IConfiguration configuration) : IFeeConfigurationStore
+internal sealed class ConfiguredFeeConfigurationStore : IFeeConfigurationStore
 {
-    private readonly IConfigurationRoot _root =
-        configuration as IConfigurationRoot
-        ?? throw new InvalidOperationException("Fee configuration must support reload.");
+    private readonly IConfigurationRoot _root;
+    private readonly RuntimeFeeConfigurationProvider _runtimeProvider;
+
+    public ConfiguredFeeConfigurationStore(IConfiguration configuration)
+        : this(configuration as IConfigurationRoot
+            ?? throw new InvalidOperationException("Fee configuration must support reload."),
+          findOrAddRuntimeProvider(configuration as IConfigurationRoot
+            ?? throw new InvalidOperationException("Fee configuration must support reload."))
+        )
+    {
+    }
+
+    private ConfiguredFeeConfigurationStore(
+        IConfigurationRoot root,
+        RuntimeFeeConfigurationProvider runtimeProvider)
+    {
+        _root = root;
+        _runtimeProvider = runtimeProvider;
+    }
 
     public async Task<FeeConfigurationUpdateResult> UpdateFixedFeeAsync(
         Guid billerServiceId,
@@ -53,11 +68,35 @@ internal sealed class ConfiguredFeeConfigurationStore(
             return new FeeConfigurationUpdateResult(true, oldFee, fee, null);
         }
 
-        _root[$"{prefix}:Fee"] = fee.ToString(
+        string feeValue = fee.ToString(
             "0.00",
             System.Globalization.CultureInfo.InvariantCulture);
+        _runtimeProvider.Set($"{prefix}:Fee", feeValue);
         _root.Reload();
 
         return new FeeConfigurationUpdateResult(true, oldFee, fee, null);
+    }
+
+    private static RuntimeFeeConfigurationProvider findOrAddRuntimeProvider(IConfigurationRoot root)
+    {
+        RuntimeFeeConfigurationProvider? provider =
+            root.Providers.OfType<RuntimeFeeConfigurationProvider>().FirstOrDefault();
+
+        if (provider is null)
+        {
+            provider = new RuntimeFeeConfigurationProvider();
+            ((IList<IConfigurationProvider>)root.Providers).Add(provider);
+        }
+
+        return provider;
+    }
+
+    private sealed class RuntimeFeeConfigurationProvider : ConfigurationProvider
+    {
+        public override void Load()
+        {
+            // This provider is an in-memory runtime overlay. Reloading from files
+            // must not discard a fee value accepted through the administration API.
+        }
     }
 }
