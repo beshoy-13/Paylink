@@ -25,4 +25,5 @@ public sealed class NotificationOptions
 {
     public int MaxRetries { get; init; } = 3;
     public TimeSpan RetryInterval { get; init; } = TimeSpan.FromMinutes(1);
+    public TimeSpan RetrySweepInterval { get; init; } = TimeSpan.FromSeconds(15);
 }
