@@ -38,90 +38,128 @@ public class PaymentOrchestratorPostgresTests(PaymentIntegrationFixture fixture)
 
         await using var scopeA = provider.CreateAsyncScope();
         var orchestratorA = scopeA.ServiceProvider.GetRequiredService<PaymentOrchestrator>();
-        var requestA = orchestratorA.PayAsync(command);
+        var requestATask = orchestratorA.PayAsync(command);
 
-        // Wait until A has claimed idempotency, created payment, placed hold, and reached biller.
-        await adapter.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        PaymentOutcome outcomeA;
+        var completedNormally = false;
 
-        PaymentOutcome outcomeB;
-        await using (var scopeB = provider.CreateAsyncScope())
+        try
         {
-            var orchestratorB = scopeB.ServiceProvider.GetRequiredService<PaymentOrchestrator>();
-            outcomeB = await orchestratorB.PayAsync(command);
+            // Wait for either A to finish or the biller to signal that A reached it.
+            // Watching A as well means a failure before the biller is surfaced with
+            // its original exception instead of a misleading gate timeout.
+            var first = await Task.WhenAny(requestATask, adapter.Started.Task)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+
+            if (first == requestATask)
+            {
+                // A finished first: await it so its real exception propagates, and
+                // make an unexpected early success an explicit test failure.
+                outcomeA = await requestATask;
+                throw new InvalidOperationException(
+                    $"Request A finished before reaching the biller ({outcomeA.Kind}/{outcomeA.Status}); " +
+                    "the in-flight duplicate scenario cannot be exercised.");
+            }
+
+            PaymentOutcome outcomeB;
+            await using (var scopeB = provider.CreateAsyncScope())
+            {
+                var orchestratorB = scopeB.ServiceProvider.GetRequiredService<PaymentOrchestrator>();
+                outcomeB = await orchestratorB.PayAsync(command);
+            }
+
+            // B should see in-progress replay while A is blocked in biller.
+            Assert.Equal(PaymentOutcomeKind.InProgress, outcomeB.Kind);
+            // Status is the claimed payment's current persisted status at replay time.
+            // A has already moved to SentToBiller before calling the biller.
+            Assert.Equal(PaymentStatus.SentToBiller, outcomeB.Status);
+            Assert.NotNull(outcomeB.PaymentId);
+
+            adapter.Release.TrySetResult();
+            outcomeA = await requestATask;
+
+            Assert.Equal(PaymentOutcomeKind.Completed, outcomeA.Kind);
+            Assert.Equal(PaymentStatus.Completed, outcomeA.Status);
+            Assert.Equal(outcomeA.PaymentId, outcomeB.PaymentId);
+            Assert.Equal(1, adapter.PayCalls);
+
+            await using var db = fixture.CreateDbContext();
+            var payments = await db.Set<Payment>().Where(p => p.AccountId == seeded.AccountId).ToListAsync();
+            var payment = Assert.Single(payments);
+            Assert.Equal(outcomeA.PaymentId, payment.Id);
+            Assert.Equal(PaymentStatus.Completed, payment.Status);
+
+            var idempotency = await db.Set<PaymentIdempotency>()
+                .Where(x => x.AccountId == seeded.AccountId && x.Key == "idem-concurrent-1")
+                .ToListAsync();
+            var idem = Assert.Single(idempotency);
+            Assert.Equal(payment.Id, idem.PaymentId);
+            Assert.Equal(PaymentIdempotencyStatus.Completed, idem.Status);
+
+            var holdRows = await db.Database.SqlQueryRaw<HoldRow>("""
+                SELECT "PaymentId" AS "PaymentId", "Status" AS "Status", "Amount" AS "Amount"
+                FROM holds
+                WHERE "PaymentId" = {0}
+                """, payment.Id).ToListAsync();
+            var hold = Assert.Single(holdRows);
+            Assert.Equal("Completed", hold.Status);
+            Assert.Equal(102.50m, hold.Amount);
+
+            var entries = await db.Set<LedgerEntry>()
+                .Where(e => e.PaymentId == payment.Id)
+                .ToListAsync();
+
+            Assert.Single(entries, e => e.EntryType == LedgerEntryType.Hold);
+            Assert.Single(entries, e => e.EntryType == LedgerEntryType.FinalCharge);
+            Assert.Single(entries, e => e.EntryType == LedgerEntryType.FeeIncome);
+            Assert.DoesNotContain(entries, e => e.EntryType == LedgerEntryType.Release);
+
+            // Wallet balances reflect completed payment (100 + 2.50 charged).
+            await using var verifyScope = provider.CreateAsyncScope();
+            var walletOps = verifyScope.ServiceProvider.GetRequiredService<IWalletOperations>();
+            var balances = await walletOps.GetBalancesAsync(seeded.WalletId);
+            Assert.NotNull(balances);
+            Assert.Equal(Money.Of(397.50m), balances!.AvailableBalance);
+            Assert.Equal(Money.Zero, balances.HeldBalance);
+
+            // System wallet got fee income (seeded by migration). We verify by entry presence above.
+            completedNormally = true;
         }
+        finally
+        {
+            // A failed assertion must not leave A blocked on the gate while its
+            // scoped DbContext is disposed.
+            adapter.Release.TrySetResult();
 
-        // B should see in-progress replay while A is blocked in biller.
-        Assert.Equal(PaymentOutcomeKind.InProgress, outcomeB.Kind);
-        // Status is the claimed payment's current persisted status at replay time.
-        // A has already moved to SentToBiller before calling the biller.
-        Assert.Equal(PaymentStatus.SentToBiller, outcomeB.Status);
-        Assert.NotNull(outcomeB.PaymentId);
-
-        adapter.Release.TrySetResult();
-        var outcomeA = await requestA;
-
-        Assert.Equal(PaymentOutcomeKind.Completed, outcomeA.Kind);
-        Assert.Equal(PaymentStatus.Completed, outcomeA.Status);
-        Assert.Equal(outcomeA.PaymentId, outcomeB.PaymentId);
-        Assert.Equal(1, adapter.PayCalls);
-
-        await using var db = fixture.CreateDbContext();
-        var payments = await db.Set<Payment>().Where(p => p.AccountId == seeded.AccountId).ToListAsync();
-        var payment = Assert.Single(payments);
-        Assert.Equal(outcomeA.PaymentId, payment.Id);
-        Assert.Equal(PaymentStatus.Completed, payment.Status);
-
-        var idempotency = await db.Set<PaymentIdempotency>()
-            .Where(x => x.AccountId == seeded.AccountId && x.Key == "idem-concurrent-1")
-            .ToListAsync();
-        var idem = Assert.Single(idempotency);
-        Assert.Equal(payment.Id, idem.PaymentId);
-        Assert.Equal(PaymentIdempotencyStatus.Completed, idem.Status);
-
-        var holdRows = await db.Database.SqlQueryRaw<HoldRow>("""
-            SELECT "PaymentId" AS "PaymentId", "Status" AS "Status", "Amount" AS "Amount"
-            FROM holds
-            WHERE "PaymentId" = {0}
-            """, payment.Id).ToListAsync();
-        var hold = Assert.Single(holdRows);
-        Assert.Equal("Completed", hold.Status);
-        Assert.Equal(102.50m, hold.Amount);
-
-        var entries = await db.Set<LedgerEntry>()
-            .Where(e => e.PaymentId == payment.Id)
-            .ToListAsync();
-
-        Assert.Single(entries, e => e.EntryType == LedgerEntryType.Hold);
-        Assert.Single(entries, e => e.EntryType == LedgerEntryType.FinalCharge);
-        Assert.Single(entries, e => e.EntryType == LedgerEntryType.FeeIncome);
-        Assert.DoesNotContain(entries, e => e.EntryType == LedgerEntryType.Release);
-
-        // Wallet balances reflect completed payment (100 + 2.50 charged).
-        await using var verifyScope = provider.CreateAsyncScope();
-        var walletOps = verifyScope.ServiceProvider.GetRequiredService<IWalletOperations>();
-        var balances = await walletOps.GetBalancesAsync(seeded.WalletId);
-        Assert.NotNull(balances);
-        Assert.Equal(Money.Of(397.50m), balances!.AvailableBalance);
-        Assert.Equal(Money.Zero, balances.HeldBalance);
-
-        // System wallet got fee income (seeded by migration). We verify by entry presence above.
+            if (!completedNormally)
+            {
+                try
+                {
+                    // Keep scope A alive until its work really finishes.
+                    await requestATask;
+                }
+                catch
+                {
+                    // Preserve the primary failure; A's exception was already
+                    // surfaced above if A was the task that finished first.
+                }
+            }
+        }
     }
 
     [Fact]
-    public async Task BillerTimeout_MarksPaymentUnknown_AndKeepsHoldReserved()
+    public async Task SimultaneousDuplicateRequests_CreateOnePaymentOneHold_AndOneBillerCall()
     {
-        var seeded = await fixture.SeedFundedCustomerWalletAsync(300m);
+        await fixture.SeedSystemWalletAsync();
+        var seeded = await fixture.SeedFundedCustomerWalletAsync(500m);
         var serviceId = Guid.NewGuid();
-        // Slow biller: waits 12s, respects cancellation token; orchestrator timeout is 10s default.
         var adapter = new ControllableBillerAdapter(
             BillerPaymentStatus.Succeeded,
-            delay: TimeSpan.FromSeconds(12),
-            reason: "should-timeout");
+            reference: "REF-SIMULTANEOUS-1",
+            waitForRelease: true);
 
         await using var provider = fixture.CreateProvider(options =>
         {
-            // Use production/default timeout (10s) as required.
-            options.BillerTimeout = TimeSpan.FromSeconds(10);
             options.UseFakeCatalog(PaymentIntegrationFakes.CatalogFor(serviceId));
             options.UseFakeFraudAssessment(PaymentIntegrationFakes.AllowFraud());
             options.UseFakeWalletLocator(PaymentIntegrationFakes.WalletLocatorFor(seeded.AccountId, seeded.WalletId));
@@ -129,7 +167,133 @@ public class PaymentOrchestratorPostgresTests(PaymentIntegrationFixture fixture)
             options.UseFakeFeeCalculation(PaymentIntegrationFakes.FixedFee(2.50m));
         });
 
-        Assert.Equal(TimeSpan.FromSeconds(10), provider.GetRequiredService<PaymentProcessingOptions>().BillerTimeout);
+        const int requestCount = 5;
+        var command = new PaymentCommand(
+            seeded.AccountId,
+            "idem-simultaneous-1",
+            serviceId,
+            Money.Of(100m),
+            Fields: new Dictionary<string, string> { ["meter"] = "12345" });
+
+        // One scope per request means one DbContext, one pair of EF stores and one
+        // WalletService per request. The start barrier releases them together.
+        var scopes = Enumerable.Range(0, requestCount)
+            .Select(_ => provider.CreateAsyncScope())
+            .ToArray();
+
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replaysDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishedCount = 0;
+
+        try
+        {
+            var requests = scopes.Select(async scope =>
+            {
+                await start.Task;
+                return await scope.ServiceProvider
+                    .GetRequiredService<PaymentOrchestrator>()
+                    .PayAsync(command);
+            }).ToArray();
+
+            // Only the winning claimant reaches the biller. The other four finish
+            // by replaying the claimed row, so four completions is a deterministic
+            // signal that every duplicate has settled its idempotency claim.
+            foreach (var request in requests)
+            {
+                _ = request.ContinueWith(_ =>
+                {
+                    if (Interlocked.Increment(ref finishedCount) == requestCount - 1)
+                        replaysDone.TrySetResult();
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+
+            start.TrySetResult();
+            await replaysDone.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            // Now the duplicates have been handled; let the single biller call finish.
+            adapter.Release.TrySetResult();
+            var outcomes = await Task.WhenAll(requests);
+
+            Assert.All(outcomes, outcome => Assert.NotNull(outcome.PaymentId));
+            var paymentId = outcomes[0].PaymentId!.Value;
+            Assert.All(outcomes, outcome => Assert.Equal(paymentId, outcome.PaymentId));
+            Assert.Equal(1, adapter.PayCalls);
+
+            await using var db = fixture.CreateDbContext();
+            var payments = await db.Set<Payment>()
+                .Where(p => p.AccountId == seeded.AccountId)
+                .ToListAsync();
+            var payment = Assert.Single(payments);
+            Assert.Equal(paymentId, payment.Id);
+            Assert.Equal(PaymentStatus.Completed, payment.Status);
+
+            var idempotency = await db.Set<PaymentIdempotency>()
+                .Where(x => x.AccountId == seeded.AccountId && x.Key == "idem-simultaneous-1")
+                .ToListAsync();
+            var idem = Assert.Single(idempotency);
+            Assert.Equal(payment.Id, idem.PaymentId);
+            Assert.Equal(PaymentIdempotencyStatus.Completed, idem.Status);
+
+            var hold = Assert.Single(await db.Database.SqlQueryRaw<HoldRow>("""
+                SELECT "PaymentId" AS "PaymentId", "Status" AS "Status", "Amount" AS "Amount"
+                FROM holds WHERE "PaymentId" = {0}
+                """, payment.Id).ToListAsync());
+            Assert.Equal("Completed", hold.Status);
+            Assert.Equal(102.50m, hold.Amount);
+
+            var entries = await db.Set<LedgerEntry>()
+                .Where(e => e.PaymentId == payment.Id)
+                .ToListAsync();
+
+            Assert.Single(entries, e => e.EntryType == LedgerEntryType.Hold);
+            Assert.Single(entries, e => e.EntryType == LedgerEntryType.FinalCharge);
+            Assert.Single(entries, e => e.EntryType == LedgerEntryType.FeeIncome);
+            Assert.DoesNotContain(entries, e => e.EntryType == LedgerEntryType.Release);
+
+            await using var verifyScope = provider.CreateAsyncScope();
+            var walletOps = verifyScope.ServiceProvider.GetRequiredService<IWalletOperations>();
+            var balances = await walletOps.GetBalancesAsync(seeded.WalletId);
+            Assert.NotNull(balances);
+            Assert.Equal(Money.Of(397.50m), balances!.AvailableBalance);
+            Assert.Equal(Money.Zero, balances.HeldBalance);
+        }
+        finally
+        {
+            // Release every possible waiter before scopes/DbContexts are disposed.
+            start.TrySetResult();
+            adapter.Release.TrySetResult();
+            foreach (var scope in scopes)
+                await scope.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task BillerTimeout_MarksPaymentUnknown_AndKeepsHoldReserved()
+    {
+        var seeded = await fixture.SeedFundedCustomerWalletAsync(300m);
+        var serviceId = Guid.NewGuid();
+
+        // Test-specific timing: the biller respects the supplied token and outlives
+        // this short timeout, so the real orchestrator takes its Unknown path fast.
+        var testTimeout = TimeSpan.FromMilliseconds(250);
+        var adapter = new ControllableBillerAdapter(
+            BillerPaymentStatus.Succeeded,
+            delay: TimeSpan.FromSeconds(1),
+            reason: "should-timeout");
+
+        await using var provider = fixture.CreateProvider(options =>
+        {
+            options.BillerTimeout = testTimeout;
+            options.UseFakeCatalog(PaymentIntegrationFakes.CatalogFor(serviceId));
+            options.UseFakeFraudAssessment(PaymentIntegrationFakes.AllowFraud());
+            options.UseFakeWalletLocator(PaymentIntegrationFakes.WalletLocatorFor(seeded.AccountId, seeded.WalletId));
+            options.UseFakeBillerAdapterFactory(new ControllableBillerAdapterFactory(adapter));
+            options.UseFakeFeeCalculation(PaymentIntegrationFakes.FixedFee(2.50m));
+        });
+
+        // The override belongs to this test provider only; the production default is unchanged.
+        Assert.Equal(testTimeout, provider.GetRequiredService<PaymentProcessingOptions>().BillerTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(10), new PaymentProcessingOptions().BillerTimeout);
 
         var command = new PaymentCommand(seeded.AccountId, "idem-timeout-1", serviceId, Money.Of(100m));
 

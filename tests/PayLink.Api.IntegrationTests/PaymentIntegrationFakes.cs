@@ -49,7 +49,17 @@ internal static class PaymentIntegrationFakes
 
 internal sealed class ControllableBillerAdapterFactory(IBillerAdapter adapter) : IBillerAdapterFactory
 {
-    public IBillerAdapter Create(string billerCode) => adapter;
+    /// <summary>
+    /// Resolves the single controlled adapter only for the biller code it actually
+    /// represents. An unknown code is a test-setup error, not a reason to hand back
+    /// the wrong adapter and silently exercise a different biller.
+    /// </summary>
+    public IBillerAdapter Create(string billerCode)
+        => string.Equals(billerCode, adapter.BillerCode, StringComparison.Ordinal)
+            ? adapter
+            : throw new InvalidOperationException(
+                $"No controllable biller adapter is registered for biller code '{billerCode}'. " +
+                $"The configured adapter only supports '{adapter.BillerCode}'.");
 }
 
 internal sealed class ControllableBillerAdapter : IBillerAdapter
@@ -111,6 +121,10 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
         return new BillerPaymentResult(_status, _status == BillerPaymentStatus.Refused ? null : _reference, _reason);
     }
 
+    // TODO(PR 2): when the Unknown-payment re-query workflow is implemented,
+    // GetStatusAsync must return controllable biller-status responses so a test
+    // can drive an Unknown payment to a resolved outcome. PR 1 needs no status
+    // query, so it stays unsupported rather than inventing a fake implementation.
     public Task<BillerPaymentResult> GetStatusAsync(string paymentReference, CancellationToken cancellationToken = default)
         => throw new NotSupportedException();
 }
