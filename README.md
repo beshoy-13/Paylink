@@ -22,7 +22,7 @@
 | Architecture | Hexagonal (Ports & Adapters) Modular Monolith |
 | Database / ORM | PostgreSQL 17 + Entity Framework Core (Code-First Migrations) |
 | Money Representation | Exact `decimal` (`decimal(18,2)`), ledger-computed balances |
-| Async & Messaging | In-process domain events (Phase 1) → RabbitMQ / MassTransit (Phase 2) |
+| Async & Messaging | RabbitMQ / MassTransit with transactional EF Core outbox |
 | API Documentation | Built-in OpenAPI / Swashbuckle (20+ endpoints) |
 | Testing & Coverage | xUnit, FluentAssertions, NSubstitute/Moq, Testcontainers, Coverlet (≥ 70%) |
 | Linting & Formatting | `dotnet format` + Roslyn Analyzers |
@@ -58,7 +58,7 @@ paylink/
 │   └── PayLink.Api.IntegrationTests/   # End-to-end & hard-case concurrency tests (Testcontainers)
 ├── mocks/                              # Mock biller servers: ElectroCo, AquaCo, TopUpNet (Phase 2)
 ├── Dockerfile                          # Multi-stage .NET 10 SDK → ASP.NET runtime build
-├── docker-compose.yml                  # API + PostgreSQL 17 with database healthcheck
+├── docker-compose.yml                  # API + PostgreSQL 17 + RabbitMQ with healthchecks
 ├── Directory.Build.props               # Shared compiler settings, nullable & analyzer enforcement
 ├── global.json                         # Pinned .NET 10 SDK version
 ├── .editorconfig                       # Consistent code style rules across IDEs and CI

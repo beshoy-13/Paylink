@@ -71,7 +71,8 @@ public class AquaCoAdapterTests
     [Fact]
     public async Task PayAsync_ServerError_ReturnsUnknown()
     {
-        (AquaCoAdapter adapter, _) = CreateAdapter(() => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        (AquaCoAdapter adapter, _) = CreateAdapter(
+            () => new HttpResponseMessage(HttpStatusCode.InternalServerError));
 
         BillerPaymentResult result = await adapter.PayAsync(Request);
 
@@ -94,7 +95,8 @@ public class AquaCoAdapterTests
     [Fact]
     public async Task PayAsync_UnrecognisedStatus_ReturnsUnknown()
     {
-        (AquaCoAdapter adapter, _) = CreateAdapter(() => Xml("<PayBillResponse><Status>MAYBE</Status></PayBillResponse>"));
+        (AquaCoAdapter adapter, _) = CreateAdapter(
+            () => Xml("<PayBillResponse><Status>MAYBE</Status></PayBillResponse>"));
 
         BillerPaymentResult result = await adapter.PayAsync(Request);
 
@@ -104,7 +106,8 @@ public class AquaCoAdapterTests
     [Fact]
     public async Task GetStatusAsync_SendsSoapPostWithReference()
     {
-        (AquaCoAdapter adapter, FakeHandler handler) = CreateAdapter(() => Xml(StatusBody("OK")));
+        (AquaCoAdapter adapter, FakeHandler handler) = CreateAdapter(
+            () => Xml(StatusBody("OK")));
 
         await adapter.GetStatusAsync("PAY-1");
 
@@ -125,19 +128,21 @@ public class AquaCoAdapterTests
     }
 
     [Fact]
-    public async Task GetStatusAsync_BillerSaysNoSuchPayment_ReturnsRefused()
+    public async Task GetStatusAsync_BillerSaysNoSuchPayment_ReturnsUnknown()
     {
-        (AquaCoAdapter adapter, _) = CreateAdapter(() => Xml(StatusBody("NOT_FOUND")));
+        (AquaCoAdapter adapter, _) = CreateAdapter(
+            () => Xml(StatusBody("NOT_FOUND")));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
 
-        Assert.Equal(BillerPaymentStatus.Refused, result.Status);
+        Assert.Equal(BillerPaymentStatus.Unknown, result.Status);
     }
 
     [Fact]
     public async Task GetStatusAsync_ServerError_ReturnsUnknown()
     {
-        (AquaCoAdapter adapter, _) = CreateAdapter(() => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        (AquaCoAdapter adapter, _) = CreateAdapter(
+            () => new HttpResponseMessage(HttpStatusCode.InternalServerError));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
 
@@ -161,7 +166,8 @@ public class AquaCoAdapterTests
     [Fact]
     public async Task InquireAsync_CustomerUnknown_ReturnsNotFound()
     {
-        (AquaCoAdapter adapter, _) = CreateAdapter(() => Xml("<GetBillResponse><Status>NOT_FOUND</Status></GetBillResponse>"));
+        (AquaCoAdapter adapter, _) = CreateAdapter(
+            () => Xml("<GetBillResponse><Status>NOT_FOUND</Status></GetBillResponse>"));
 
         BillInquiryResult result = await adapter.InquireAsync(Inquiry);
 
@@ -172,7 +178,8 @@ public class AquaCoAdapterTests
     [Fact]
     public async Task InquireAsync_MissingAmount_ReturnsNotFound()
     {
-        (AquaCoAdapter adapter, _) = CreateAdapter(() => Xml("<GetBillResponse><Status>OK</Status></GetBillResponse>"));
+        (AquaCoAdapter adapter, _) = CreateAdapter(
+            () => Xml("<GetBillResponse><Status>OK</Status></GetBillResponse>"));
 
         BillInquiryResult result = await adapter.InquireAsync(Inquiry);
 
@@ -196,7 +203,8 @@ public class AquaCoAdapterTests
     private static string StatusBody(string status) =>
         $"<GetPaymentStatusResponse><Status>{status}</Status><TransactionId>AQ-1</TransactionId></GetPaymentStatusResponse>";
 
-    private static (AquaCoAdapter Adapter, FakeHandler Handler) CreateAdapter(Func<HttpResponseMessage> respond)
+    private static (AquaCoAdapter Adapter, FakeHandler Handler) CreateAdapter(
+        Func<HttpResponseMessage> respond)
     {
         FakeHandler handler = new(respond);
         HttpClient client = new(handler) { BaseAddress = new Uri("http://aquaco") };
@@ -205,7 +213,13 @@ public class AquaCoAdapterTests
     }
 
     private static HttpResponseMessage Xml(string body) =>
-        new(HttpStatusCode.OK) { Content = new StringContent(string.Format(Envelope, body), Encoding.UTF8, "text/xml") };
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                string.Format(Envelope, body),
+                Encoding.UTF8,
+                "text/xml")
+        };
 
     private sealed class FakeHandler(Func<HttpResponseMessage> respond) : HttpMessageHandler
     {
@@ -217,12 +231,16 @@ public class AquaCoAdapterTests
 
         public string? Body { get; private set; }
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
             Method = request.Method;
             Path = request.RequestUri!.AbsolutePath;
             ContentType = request.Content?.Headers.ContentType?.MediaType;
-            Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            Body = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken);
 
             return respond();
         }

@@ -1,3 +1,4 @@
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,8 +20,25 @@ public static class BillerIntegrationModule
         where TAdapter : class, IBillerAdapter
     {
         Uri baseUrl = BaseUrl(configuration, biller);
+        string timeoutKey = $"Billers:{biller}:TimeoutSeconds";
+        int? timeoutSeconds = configuration.GetValue<int?>(timeoutKey);
 
-        services.AddHttpClient<TAdapter>(client => client.BaseAddress = baseUrl);
+        if (timeoutSeconds is <= 0)
+        {
+            throw new InvalidOperationException(
+                $"Configuration value '{timeoutKey}' must be greater than zero.");
+        }
+
+        services.AddHttpClient<TAdapter>(client =>
+        {
+            client.BaseAddress = baseUrl;
+
+            if (timeoutSeconds.HasValue)
+            {
+                client.Timeout = TimeSpan.FromSeconds(timeoutSeconds.Value);
+            }
+        });
+
         services.AddTransient<IBillerAdapter>(provider => provider.GetRequiredService<TAdapter>());
     }
 

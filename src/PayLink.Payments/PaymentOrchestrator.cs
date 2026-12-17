@@ -5,6 +5,7 @@ using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Events;
 
 namespace PayLink.Payments;
 
@@ -31,6 +32,7 @@ public sealed class PaymentOrchestrator
     private readonly IPaymentStore _paymentStore;
     private readonly PaymentProcessingOptions _options;
     private readonly ILogger<PaymentOrchestrator> _logger;
+    private readonly IEventPublisher? _eventPublisher;
 
     public PaymentOrchestrator(
         PaymentIdempotencyService idempotency,
@@ -43,7 +45,8 @@ public sealed class PaymentOrchestrator
         IBillerAdapterFactory billerAdapters,
         IPaymentStore paymentStore,
         PaymentProcessingOptions? options = null,
-        ILogger<PaymentOrchestrator>? logger = null)
+        ILogger<PaymentOrchestrator>? logger = null,
+        IEventPublisher? eventPublisher = null)
     {
         ArgumentNullException.ThrowIfNull(idempotency);
         ArgumentNullException.ThrowIfNull(idempotencyStore);
@@ -66,6 +69,7 @@ public sealed class PaymentOrchestrator
         _paymentStore = paymentStore;
         _options = options ?? new PaymentProcessingOptions();
         _logger = logger ?? NullLogger<PaymentOrchestrator>.Instance;
+        _eventPublisher = eventPublisher;
     }
 
     /// <summary>
@@ -371,6 +375,14 @@ public sealed class PaymentOrchestrator
         }
 
         payment.TransitionTo(PaymentStatus.Completed);
+        await PublishEventAsync(new PaymentCompletedIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.Amount.Amount,
+            payment.FeeAmount.Amount,
+            payment.TotalAmount.Amount,
+            DateTimeOffset.UtcNow));
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return null;
@@ -404,6 +416,13 @@ public sealed class PaymentOrchestrator
             if (release.Succeeded)
             {
                 payment.TransitionTo(PaymentStatus.Refunded);
+                await PublishEventAsync(new PaymentRefundedIntegrationEvent(
+                    payment.Id,
+                    payment.AccountId,
+                    GetReference(payment),
+                    payment.TotalAmount.Amount,
+                    payment.FailureReason ?? "The payment could not be completed.",
+                    DateTimeOffset.UtcNow));
                 await _paymentStore.SaveAsync(payment, cancellationToken);
             }
             else
@@ -437,10 +456,43 @@ public sealed class PaymentOrchestrator
         // reconciliation resolves it.
         // Do not store a failure reason for uncertain outcomes.
         payment.TransitionTo(PaymentStatus.Unknown);
+        await PublishEventAsync(new PaymentProcessingIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.Amount.Amount,
+            DateTimeOffset.UtcNow));
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return reason;
     }
+
+    private async Task PublishEventAsync<TEvent>(TEvent domainEvent)
+        where TEvent : class
+    {
+        if (_eventPublisher is null)
+        {
+            _logger.LogWarning(
+                "Payment event was not published because no event publisher is configured. EventType={EventType}",
+                typeof(TEvent).Name);
+            return;
+        }
+
+        try
+        {
+            await _eventPublisher.PublishAsync(domainEvent, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Payment event could not be staged for the outbox; the payment state will still be saved. EventType={EventType}",
+                typeof(TEvent).Name);
+        }
+    }
+
+    private static string GetReference(Payment payment) =>
+        payment.BillerReference ?? payment.Id.ToString("N");
 
     private async Task<ServiceCheck> CheckServiceAsync(
         Guid billerServiceId,
