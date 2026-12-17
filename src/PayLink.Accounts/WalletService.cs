@@ -32,9 +32,18 @@ internal sealed class WalletService : IWalletOperations
             var existing = await _repository.GetHoldByPaymentIdAsync(paymentId);
             // handles repeated requests
             if (existing is not null)
-                return existing.WalletId == walletId && existing.Amount == total
-                    ? WalletResult.Success()
-                    : WalletResult.Failed(WalletFailure.HoldMismatch); // same payment, different data
+            {               
+                if(existing.WalletId != walletId || existing.Amount != total) 
+                    return WalletResult.Failed(WalletFailure.HoldMismatch);
+            
+                return existing.Status switch
+                {
+                    HoldStatus.Held => WalletResult.Success(),
+                    HoldStatus.Released => WalletResult.Failed(WalletFailure.HoldAlreadyReleased),
+                    _ => WalletResult.Failed(WalletFailure.HoldAlreadyCompleted),
+                };
+            }
+
 
             var wallet = await _repository.GetWalletAsync(walletId);
             if (wallet is null)

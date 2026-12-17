@@ -42,4 +42,51 @@ public class WalletConcurrencyTests(PostgresFixture postgres)
             Assert.Equal(Money.Of(60m), balances.HeldBalance);
         }
     }
+
+    [Fact]
+    public async Task ReleaseAndComplete_AtOnce_OnlyOneSucceeds()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            var (customerAccount, customerWallet) = WalletBalanceTests.NewAccountWithWallet();
+            var (systemAccount, systemWallet) =
+                WalletBalanceTests.NewAccountWithWallet(AccountRole.System);
+            var paymentId = Guid.NewGuid();
+            var hold = new Hold(customerWallet.Id, paymentId, Money.Of(102m), DateTimeOffset.UtcNow);
+
+            await using (var seedDb = postgres.CreateDbContext())
+            {
+                seedDb.AddRange(customerAccount, customerWallet, systemAccount, systemWallet, hold,
+                    WalletBalanceTests.Entry(customerWallet.Id, 200m, LedgerEntryType.TopUp),
+                    WalletBalanceTests.Entry(customerWallet.Id, 102m, LedgerEntryType.Hold,
+                                            paymentId: paymentId));
+                await seedDb.SaveChangesAsync();
+            }
+
+            async Task<WalletResult> ReleaseAsync()
+            {
+                await using var db = postgres.CreateDbContext();
+                return await new WalletService(new WalletRepository(db)).ReleaseHoldAsync(paymentId);
+            }
+
+            async Task<WalletResult> CompleteAsync()
+            {
+                await using var db = postgres.CreateDbContext();
+                return await new WalletService(new WalletRepository(db))
+                    .CompleteHoldAsync(paymentId, Money.Of(100m), Money.Of(2m), Money.Zero, null);
+            }
+
+            var results = await Task.WhenAll(ReleaseAsync(), CompleteAsync());
+
+            Assert.Equal(1, results.Count(r => r.Succeeded));
+
+            await using var readDb = postgres.CreateDbContext();
+            var closing = await readDb.Set<LedgerEntry>()
+                .Where(e => e.PaymentId == paymentId
+                        && (e.EntryType == LedgerEntryType.Release
+                        || e.EntryType == LedgerEntryType.FinalCharge))
+                .ToListAsync();
+            Assert.Single(closing);   // the money was released OR charged, never both
+        }
+    }
 }

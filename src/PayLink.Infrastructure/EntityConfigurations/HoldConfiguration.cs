@@ -24,7 +24,10 @@ internal class HoldConfiguration : IEntityTypeConfiguration<Hold>
 
         builder.HasIndex(h => h.WalletId);
         builder.Property(h => h.Amount).HasColumnType("numeric(18,2)").IsRequired();
-        builder.Property(h => h.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(h => h.Status)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsConcurrencyToken();
         builder.Property(h => h.CreatedAt).IsRequired();
 
 
