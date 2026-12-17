@@ -12,4 +12,7 @@ internal interface IWalletRepository
     Task<Guid?> GetSystemWalletIdAsync();
     Task<Wallet?> GetWalletAsync(Guid walletId);
     Task<bool> TrySaveAsync();   // (for hard case 4) true = saved, false = conflict, try again
+    Task<TopUp?> GetTopUpAsync(Guid topUpId);
+    void AddTopUp(TopUp topUp);
+    Task<WalletOwner?> GetWalletOwnerAsync(Guid walletId);
 }
