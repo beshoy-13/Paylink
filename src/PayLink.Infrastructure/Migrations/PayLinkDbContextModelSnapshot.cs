@@ -337,6 +337,53 @@ namespace PayLink.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PayLink.Accounts.TopUp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("InitiatedByAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InitiatedByAccountId");
+
+                    b.HasIndex("WalletId");
+
+                    b.ToTable("topups", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_topups_amount_positive", "\"Amount\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("PayLink.Accounts.Wallet", b =>
                 {
                     b.Property<Guid>("Id")
@@ -468,6 +515,26 @@ namespace PayLink.Infrastructure.Migrations
 
             modelBuilder.Entity("PayLink.Accounts.LedgerEntry", b =>
                 {
+                    b.HasOne("PayLink.Accounts.TopUp", null)
+                        .WithMany()
+                        .HasForeignKey("TopUpId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PayLink.Accounts.Wallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PayLink.Accounts.TopUp", b =>
+                {
+                    b.HasOne("PayLink.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("InitiatedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("PayLink.Accounts.Wallet", null)
                         .WithMany()
                         .HasForeignKey("WalletId")

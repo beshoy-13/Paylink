@@ -66,4 +66,17 @@ internal sealed class WalletRepository : IWalletRepository
             return false;                    // same payment raced us; the retry will see its hold
         }
     }
+
+    public Task<TopUp?> GetTopUpAsync(Guid topUpId)
+        => _db.Set<TopUp>().SingleOrDefaultAsync(t => t.Id == topUpId);
+
+    public void AddTopUp(TopUp topUp)
+        => _db.Set<TopUp>().Add(topUp);
+
+    public Task<WalletOwner?> GetWalletOwnerAsync(Guid walletId)
+        => (from w in _db.Set<Wallet>()
+            join a in _db.Set<Account>() on w.AccountId equals a.Id
+            where w.Id == walletId
+            select new WalletOwner(a.Id, a.Role == AccountRole.Agent, a.Status == AccountStatus.Blocked))
+            .SingleOrDefaultAsync();
 }
