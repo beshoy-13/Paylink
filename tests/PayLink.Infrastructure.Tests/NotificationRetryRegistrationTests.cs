@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Notifications;
+using PayLink.Infrastructure.Repositories;
 using PayLink.Notifications;
 using PayLink.SharedKernel;
 
@@ -28,7 +29,7 @@ public sealed class NotificationRetryRegistrationTests
 
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(INotificationRepository) &&
-            descriptor.ImplementationType == typeof(InMemoryNotificationRepository));
+            descriptor.ImplementationType == typeof(EfNotificationRepository));
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(IRecipientDirectory) &&
             descriptor.ImplementationType == typeof(AccountRecipientDirectory));
@@ -38,6 +39,13 @@ public sealed class NotificationRetryRegistrationTests
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(PaymentNotificationHandler));
         Assert.Equal(2, services.Count(descriptor => descriptor.ServiceType == typeof(INotificationSender)));
+        Assert.Equal(
+            [NotificationChannel.Sms, NotificationChannel.Push],
+            services
+                .Where(descriptor => descriptor.ServiceType == typeof(INotificationSender))
+                .Select(descriptor => ((INotificationSender)descriptor.ImplementationInstance!).Channel)
+                .Order()
+                .ToArray());
 
         var provider = services.BuildServiceProvider(validateScopes: true);
         try

@@ -24,3 +24,11 @@ public sealed record PaymentRefundedIntegrationEvent(
     decimal RefundedAmount,
     string Reason,
     DateTimeOffset OccurredAt);
+
+public sealed record PaymentFailedIntegrationEvent(
+    Guid PaymentId,
+    Guid AccountId,
+    string Reference,
+    decimal Amount,
+    string Reason,
+    DateTimeOffset OccurredAt);

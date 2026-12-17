@@ -9,7 +9,8 @@ namespace PayLink.Notifications;
 public sealed class PaymentNotificationHandler(INotificationDispatch dispatch) :
     IEventHandler<PaymentProcessing>,
     IEventHandler<PaymentCompleted>,
-    IEventHandler<PaymentRefunded>
+    IEventHandler<PaymentRefunded>,
+    IEventHandler<PaymentFailed>
 {
     private static readonly NotificationChannel[] SmsAndPush =
         [NotificationChannel.Sms, NotificationChannel.Push];
@@ -39,6 +40,17 @@ public sealed class PaymentNotificationHandler(INotificationDispatch dispatch) :
             NotificationTemplate.PaymentFailed,
             $"Payment failed (ref {domainEvent.Reference}): {domainEvent.Reason}. " +
             $"{Format(domainEvent.RefundedAmount)} has been returned to your wallet.",
+            cancellationToken);
+
+    public Task HandleAsync(PaymentFailed domainEvent, CancellationToken cancellationToken = default) =>
+        SendAsync(
+            domainEvent.AccountId,
+            domainEvent.PaymentId,
+            NotificationTemplate.PaymentFailed,
+            $"Payment failed (ref {domainEvent.Reference}): {domainEvent.Reason}. " +
+            $"Your {Format(domainEvent.Amount)} charge was not completed. " +
+            "The wallet hold release is not confirmed, so funds may still be held. " +
+            "Check your available balance before trying again.",
             cancellationToken);
 
     private Task SendAsync(

@@ -60,8 +60,8 @@ public static class DependencyInjection
                 provider.GetRequiredService<PaymentLimitOptions>()));
         services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
 
-        // Notifications use the module's existing in-memory development adapters.
-        services.AddSingleton<INotificationRepository, InMemoryNotificationRepository>();
+        // Keep retry and deduplication state durable across processes and restarts.
+        services.AddScoped<INotificationRepository, EfNotificationRepository>();
         services.AddSingleton<INotificationSender>(
             new SimulatedNotificationSender(NotificationChannel.Sms));
         services.AddSingleton<INotificationSender>(
@@ -80,6 +80,7 @@ public static class DependencyInjection
             bus.AddConsumer<PaymentProcessingConsumer>();
             bus.AddConsumer<PaymentCompletedConsumer>();
             bus.AddConsumer<PaymentRefundedConsumer>();
+            bus.AddConsumer<PaymentFailedConsumer>();
 
             bus.AddEntityFrameworkOutbox<PayLinkDbContext>(outbox =>
             {
