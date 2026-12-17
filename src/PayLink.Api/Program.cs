@@ -1,5 +1,6 @@
 using PayLink.Accounts;
 using PayLink.Api.Infrastructure;
+using PayLink.BillerIntegration;
 using PayLink.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +14,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 // Each module owner adds ONE line when their module is ready:
 // builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddAccountsModule(builder.Configuration);
+builder.Services.AddBillerIntegration(builder.Configuration);
 
 
 var app = builder.Build();

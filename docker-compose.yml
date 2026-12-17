@@ -23,9 +23,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      electroco:
+        condition: service_started
     environment:
       ConnectionStrings__PayLink: >-
         Host=db;Database=paylink;Username=paylink;Password=${DB_PASSWORD:-paylink_dev}
+      Billers__ElectroCo__BaseUrl: http://electroco:8080
     ports:
       - "8080:8080"
 volumes:
