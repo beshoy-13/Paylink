@@ -9,9 +9,11 @@ public enum WalletFailure
     HoldNotFound,
     HoldAlreadyReleased,
     HoldAlreadyCompleted,
+    HoldMismatch,
     AmountMismatch,
     InvalidAmount,
     AgentNotFound,
     CardDeclined,
-    AgentInsufficientFunds
+    AgentInsufficientFunds,
+    ConcurrentUpdate
 }
