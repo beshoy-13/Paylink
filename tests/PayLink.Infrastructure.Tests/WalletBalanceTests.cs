@@ -11,11 +11,14 @@ public class WalletBalanceTests(PostgresFixture postgres)
     public async Task GetBalances_AfterTopUpAndHold_ReturnsAvailableAndHeld()
     {
         var (account, wallet) = NewAccountWithWallet();
+        var topUp = new TopUp(
+            Guid.NewGuid(), wallet.Id, account.Id, Money.Of(200.00m),
+            TopUpMethod.Card, TopUpStatus.Completed, "tok_ok", DateTimeOffset.UtcNow);
 
         await SeedAsync(
-            account, wallet,
+            account, wallet, topUp,
             Entry(wallet.Id, 200.00m, LedgerEntryType.TopUp,
-                  topUpId: Guid.NewGuid(), description: "Top-up of 200"),
+                  topUpId: topUp.Id, description: "Top-up of 200"),
             Entry(wallet.Id, 50.25m, LedgerEntryType.Hold,
                   paymentId: Guid.NewGuid(), description: "Hold of 50.25"));
 
