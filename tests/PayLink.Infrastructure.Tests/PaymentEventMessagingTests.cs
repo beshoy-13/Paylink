@@ -1,5 +1,6 @@
 using MassTransit;
 using MassTransit.Testing;
+
 using Microsoft.Extensions.DependencyInjection;
 
 using PayLink.Infrastructure.Events;
