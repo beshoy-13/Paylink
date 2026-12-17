@@ -15,5 +15,8 @@ public enum WalletFailure
     AgentNotFound,
     CardDeclined,
     AgentInsufficientFunds,
-    ConcurrentUpdate
+    ConcurrentUpdate,
+    AccountBlocked,
+    NotAnAgent,
+    TopUpMismatch
 }

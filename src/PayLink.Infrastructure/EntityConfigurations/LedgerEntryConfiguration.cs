@@ -26,6 +26,10 @@ internal class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEntry>
 
         builder.HasIndex(l => new { l.TopUpId, l.EntryType }).IsUnique();
 
+        builder.HasOne<TopUp>().WithMany()
+                  .HasForeignKey(e => e.TopUpId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(l => l.PaymentId);
 
         builder.HasIndex(l => l.RefundRequestId);
