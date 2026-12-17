@@ -252,7 +252,7 @@ internal sealed class WalletService : IWalletOperations
                 }
             }
 
-            var details = failure is null ? null : JsonSerializer.Serialize(new{ reason = failure.ToString()});
+            var details = failure is null ? null : JsonSerializer.Serialize(new { reason = failure.ToString() });
             Audit(initiatorId, failure is null ? "TopUpCompleted" : "TopUpFailed", "TopUp", topUpId, now, details);
 
             if (await _repository.TrySaveAsync())
