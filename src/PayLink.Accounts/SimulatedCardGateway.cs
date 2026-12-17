@@ -1,6 +1,7 @@
 using PayLink.SharedKernel;
 
 namespace PayLink.Accounts;
+
 public sealed class SimulatedCardGateway : ICardGateway
 {
     public const string DeclinedToken = "tok_decline";

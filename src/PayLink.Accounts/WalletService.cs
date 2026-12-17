@@ -155,7 +155,7 @@ internal sealed class WalletService : IWalletOperations
         Guid topUpId, Guid walletId, Money amount, TopUpMethod method,
         Guid? agentId, string? reference)
     {
-         if (amount <= Money.Zero)
+        if (amount <= Money.Zero)
             return WalletResult.Failed(WalletFailure.InvalidAmount);
 
         var isAgentCash = method == TopUpMethod.AgentCash;
@@ -231,7 +231,7 @@ internal sealed class WalletService : IWalletOperations
             {
                 wallet.Touch();
                 _repository.AddEntry(new LedgerEntry(walletId, amount,
-                    LedgerEntryType.TopUp, now, topUpId: topUpId));           
+                    LedgerEntryType.TopUp, now, topUpId: topUpId));
 
                 if (agentWallet is not null)
                 {

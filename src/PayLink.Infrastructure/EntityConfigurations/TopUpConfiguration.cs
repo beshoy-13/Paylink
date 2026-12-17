@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
 using PayLink.Accounts;
 
 namespace PayLink.Infrastructure.EntityConfigurations;
+
 internal sealed class TopUpConfiguration : IEntityTypeConfiguration<TopUp>
 {
     public void Configure(EntityTypeBuilder<TopUp> builder)
