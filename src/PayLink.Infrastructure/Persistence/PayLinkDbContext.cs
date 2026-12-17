@@ -1,5 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using MassTransit;
+
+using Microsoft.EntityFrameworkCore;
 
 using PayLink.Accounts;
 using PayLink.SharedKernel;
