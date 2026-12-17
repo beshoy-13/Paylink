@@ -21,14 +21,14 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.PlaceHoldAsync(wallet.Id, Guid.NewGuid(), Money.Of(30m));
 
         Assert.True(result.Succeeded);
 
         await using var readDb = postgres.CreateDbContext();
-        var balances = await new WalletService(new WalletRepository(readDb))
+        var balances = await Service(readDb)
             .GetBalancesAsync(wallet.Id);
         Assert.Equal(Money.Of(70m), balances!.AvailableBalance);
         Assert.Equal(Money.Of(30m), balances.HeldBalance);
@@ -46,14 +46,14 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.PlaceHoldAsync(wallet.Id, Guid.NewGuid(), Money.Of(60m));
 
         Assert.Equal(WalletResult.Failed(WalletFailure.InsufficientFunds), result);
 
         await using var readDb = postgres.CreateDbContext();
-        var balances = await new WalletService(new WalletRepository(readDb))
+        var balances = await Service(readDb)
             .GetBalancesAsync(wallet.Id);
         Assert.Equal(Money.Of(50m), balances!.AvailableBalance);
         Assert.Equal(Money.Of(0m), balances.HeldBalance);
@@ -77,7 +77,7 @@ public class WalletHoldTests(PostgresFixture postgres)
 
         await using (var firstActDb = postgres.CreateDbContext())
         {
-            var firstService = new WalletService(new WalletRepository(firstActDb));
+            var firstService = Service(firstActDb);
             var firstRequest = await firstService.PlaceHoldAsync(wallet.Id, paymentId, Money.Of(30m));
             Assert.True(firstRequest.Succeeded);
 
@@ -85,14 +85,14 @@ public class WalletHoldTests(PostgresFixture postgres)
 
         await using (var secondActDb = postgres.CreateDbContext())
         {
-            var secondService = new WalletService(new WalletRepository(secondActDb));
+            var secondService = Service(secondActDb);
             var secondRequest = await secondService.PlaceHoldAsync(wallet.Id, paymentId, Money.Of(60m));
             Assert.Equal(WalletResult.Failed(WalletFailure.HoldMismatch), secondRequest);
 
         }
 
         await using var readDb = postgres.CreateDbContext();
-        var balances = await new WalletService(new WalletRepository(readDb))
+        var balances = await Service(readDb)
             .GetBalancesAsync(wallet.Id);
         Assert.Equal(Money.Of(70m), balances!.AvailableBalance);
         Assert.Equal(Money.Of(30m), balances.HeldBalance);
@@ -103,7 +103,7 @@ public class WalletHoldTests(PostgresFixture postgres)
     {
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.PlaceHoldAsync(Guid.NewGuid(), Guid.NewGuid(), Money.Of(30m));
 
@@ -126,14 +126,14 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.ReleaseHoldAsync(paymentId);
 
         Assert.True(result.Succeeded);
 
         await using var readDb = postgres.CreateDbContext();
-        var balances = await new WalletService(new WalletRepository(readDb))
+        var balances = await Service(readDb)
             .GetBalancesAsync(wallet.Id);
         Assert.Equal(Money.Of(100m), balances!.AvailableBalance);
         Assert.Equal(Money.Of(0m), balances.HeldBalance);
@@ -159,20 +159,20 @@ public class WalletHoldTests(PostgresFixture postgres)
 
         await using (var firstActDb = postgres.CreateDbContext())
         {
-            var firstResult = await new WalletService(new WalletRepository(firstActDb))
+            var firstResult = await Service(firstActDb)
                 .ReleaseHoldAsync(paymentId);
             Assert.True(firstResult.Succeeded);
         }
 
         await using (var secondActDb = postgres.CreateDbContext())
         {
-            var secondResult = await new WalletService(new WalletRepository(secondActDb))
+            var secondResult = await Service(secondActDb)
                 .ReleaseHoldAsync(paymentId);
             Assert.True(secondResult.Succeeded);
         }
 
         await using var readDb = postgres.CreateDbContext();
-        var balances = await new WalletService(new WalletRepository(readDb))
+        var balances = await Service(readDb)
             .GetBalancesAsync(wallet.Id);
         Assert.Equal(Money.Of(100m), balances!.AvailableBalance);
         Assert.Equal(Money.Of(0m), balances.HeldBalance);
@@ -182,7 +182,7 @@ public class WalletHoldTests(PostgresFixture postgres)
     public async Task ReleaseHold_NoHoldExists_ReturnsHoldNotFound()
     {
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.ReleaseHoldAsync(Guid.NewGuid());
 
@@ -205,7 +205,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.ReleaseHoldAsync(paymentId);
 
@@ -235,7 +235,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.CompleteHoldAsync(
             paymentId,
@@ -247,7 +247,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         Assert.True(result.Succeeded, $"Failed with: {result.Failure}");
 
         await using var readDb = postgres.CreateDbContext();
-        var readService = new WalletService(new WalletRepository(readDb));
+        var readService = Service(readDb);
 
         var customerBalances = await readService.GetBalancesAsync(customerWallet.Id);
         Assert.Equal(Money.Of(98m), customerBalances!.AvailableBalance);
@@ -282,7 +282,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.CompleteHoldAsync(
             paymentId,
@@ -294,7 +294,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         Assert.True(result.Succeeded);
 
         await using var readDb = postgres.CreateDbContext();
-        var readService = new WalletService(new WalletRepository(readDb));
+        var readService = Service(readDb);
 
         var customerBalances = await readService.GetBalancesAsync(customerWallet.Id);
         Assert.Equal(Money.Of(95m), customerBalances!.AvailableBalance);
@@ -330,20 +330,20 @@ public class WalletHoldTests(PostgresFixture postgres)
 
         await using (var firstActDb = postgres.CreateDbContext())
         {
-            var firstResult = await new WalletService(new WalletRepository(firstActDb))
+            var firstResult = await Service(firstActDb)
                 .CompleteHoldAsync(paymentId, Money.Of(100m), Money.Of(2m), Money.Zero, null);
             Assert.True(firstResult.Succeeded);
         }
 
         await using (var secondActDb = postgres.CreateDbContext())
         {
-            var secondResult = await new WalletService(new WalletRepository(secondActDb))
+            var secondResult = await Service(secondActDb)
                 .CompleteHoldAsync(paymentId, Money.Of(100m), Money.Of(2m), Money.Zero, null);
             Assert.True(secondResult.Succeeded);
         }
 
         await using var readDb = postgres.CreateDbContext();
-        var readService = new WalletService(new WalletRepository(readDb));
+        var readService = Service(readDb);
 
         var customerBalances = await readService.GetBalancesAsync(customerWallet.Id);
         Assert.Equal(Money.Of(98m), customerBalances!.AvailableBalance);
@@ -357,7 +357,7 @@ public class WalletHoldTests(PostgresFixture postgres)
     public async Task CompleteHold_NoHoldExists_ReturnsHoldNotFound()
     {
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.CompleteHoldAsync(
             Guid.NewGuid(), Money.Of(100m), Money.Of(2m), Money.Zero, null);
@@ -381,7 +381,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.CompleteHoldAsync(
             paymentId, Money.Of(100m), Money.Of(2m), Money.Zero, null);
@@ -404,7 +404,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         // billAmount + fee != hold.Amount
         var mismatchResult = await service.CompleteHoldAsync(
@@ -439,7 +439,7 @@ public class WalletHoldTests(PostgresFixture postgres)
         }
 
         await using var actDb = postgres.CreateDbContext();
-        var service = new WalletService(new WalletRepository(actDb));
+        var service = Service(actDb);
 
         var result = await service.CompleteHoldAsync(
             paymentId, Money.Of(100m), Money.Of(5m), Money.Of(2m), Guid.NewGuid());
@@ -462,4 +462,7 @@ public class WalletHoldTests(PostgresFixture postgres)
             .Where(e => e.PaymentId == paymentId && e.EntryType == type)
             .ToListAsync();
     }
+
+    private static WalletService Service(Persistence.PayLinkDbContext db)
+        => new(new WalletRepository(db), new EfAuditLogger(db));
 }

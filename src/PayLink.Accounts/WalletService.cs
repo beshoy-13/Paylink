@@ -1,4 +1,7 @@
+using System.Text.Json;
+
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Auditing;
 
 namespace PayLink.Accounts;
 
@@ -6,11 +9,13 @@ internal sealed class WalletService : IWalletOperations
 {
     private readonly IWalletRepository _repository;
     private readonly ICardGateway _cardGateway;
+    private readonly IAuditLogger _audit;
 
-    public WalletService(IWalletRepository repository, ICardGateway? cardGateway = null)
+    public WalletService(IWalletRepository repository, IAuditLogger audit, ICardGateway? cardGateway = null)
     {
         _repository = repository;
         _cardGateway = cardGateway ?? new SimulatedCardGateway();
+        _audit = audit;
 
     }
 
@@ -64,6 +69,8 @@ internal sealed class WalletService : IWalletOperations
             _repository.AddEntry(new LedgerEntry(walletId, total, LedgerEntryType.Hold, now,
                                                 paymentId: paymentId));
 
+            Audit(wallet.AccountId, "HoldPlaced", "Payment", paymentId, now);
+
             if (await _repository.TrySaveAsync())
                 return WalletResult.Success();
         }
@@ -93,6 +100,8 @@ internal sealed class WalletService : IWalletOperations
             hold.MarkReleased(now);
             _repository.AddEntry(new LedgerEntry(hold.WalletId, hold.Amount,
                 LedgerEntryType.Release, now, paymentId: paymentId));
+
+            Audit(wallet.AccountId, "HoldReleased", "Payment", paymentId, now);
 
             if (await _repository.TrySaveAsync())
                 return WalletResult.Success();
@@ -146,6 +155,8 @@ internal sealed class WalletService : IWalletOperations
             if (commission > Money.Zero)
                 _repository.AddEntry(new LedgerEntry(agentWalletId!.Value, commission,
                                                     LedgerEntryType.Commission, now, paymentId: paymentId));
+
+            Audit(wallet.AccountId, "HoldCompleted", "Payment", paymentId, now);
 
             if (await _repository.TrySaveAsync())
                 return WalletResult.Success();
@@ -241,6 +252,9 @@ internal sealed class WalletService : IWalletOperations
                 }
             }
 
+            var details = failure is null ? null : JsonSerializer.Serialize(new{ reason = failure.ToString()});
+            Audit(initiatorId, failure is null ? "TopUpCompleted" : "TopUpFailed", "TopUp", topUpId, now, details);
+
             if (await _repository.TrySaveAsync())
                 return failure is null
                     ? WalletResult.Success()
@@ -249,4 +263,8 @@ internal sealed class WalletService : IWalletOperations
 
         return WalletResult.Failed(WalletFailure.ConcurrentUpdate);
     }
+
+    // helper
+    private void Audit(Guid? actor, string eventType, string entityType, Guid entityId, DateTimeOffset now, string? details = null)
+    => _audit.Record(new AuditEvent(Guid.NewGuid(), actor, eventType, entityType, entityId, details, now));
 }
