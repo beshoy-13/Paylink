@@ -2,8 +2,8 @@ using Microsoft.AspNetCore.Authentication;
 
 using PayLink.Accounts;
 using PayLink.Api.Infrastructure;
-using PayLink.Infrastructure;
 using PayLink.Fees;
+using PayLink.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
