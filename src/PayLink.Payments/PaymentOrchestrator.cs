@@ -353,14 +353,15 @@ public sealed class PaymentOrchestrator
         Payment payment,
         CancellationToken cancellationToken)
     {
-        // The commission part of the fee is a Fees/Commission concern and is
-        // left at zero for this increment. The hold is completed here so the
-        // successful payment is actually charged.
+        Money commission = payment.AgentAccountId is null
+            ? Money.Zero
+            : _feeCalculation.CalculateAgentCommission(payment.FeeAmount);
+
         var completion = await _walletOperations.CompleteHoldAsync(
             payment.Id,
             payment.Amount,
             payment.FeeAmount,
-            Money.Zero,
+            commission,
             payment.AgentAccountId);
 
         if (!completion.Succeeded)

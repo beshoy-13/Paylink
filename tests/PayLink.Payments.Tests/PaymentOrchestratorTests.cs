@@ -69,6 +69,35 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
+    public async Task PayAsync_AgentSuccess_CreditsFortyPercentCommissionOnlyAtCompletion()
+    {
+        var fixture = new Fixture(agentAccountId: Guid.NewGuid());
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        var completion = Assert.Single(fixture.Wallet.Completions);
+        Assert.Equal(Money.Of(1.00m), completion.Commission);
+        Assert.Equal(fixture.Command.AgentAccountId, completion.AgentId);
+        Assert.DoesNotContain(
+            fixture.Wallet.Completions,
+            c => c.PaymentId != outcome.PaymentId);
+    }
+
+    [Fact]
+    public async Task PayAsync_BillerRefuses_DoesNotCreditCommission()
+    {
+        var fixture = new Fixture(
+            BillerPaymentStatus.Refused,
+            agentAccountId: Guid.NewGuid());
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Failed, outcome.Kind);
+        Assert.Empty(fixture.Wallet.Completions);
+    }
+
+    [Fact]
     public async Task PayAsync_UsesTheBillAmountForFraudAndTheComputedTotalForTheHold()
     {
         var fixture = new Fixture();
@@ -711,7 +740,8 @@ public class PaymentOrchestratorTests
             bool hasFeeRule = true,
             WalletResult? completionResult = null,
             Exception? adapterFactoryException = null,
-            IEventPublisher? eventPublisher = null)
+            IEventPublisher? eventPublisher = null,
+            Guid? agentAccountId = null)
         {
             AccountId = Guid.NewGuid();
             ServiceId = service?.Id ?? Guid.NewGuid();
@@ -758,7 +788,8 @@ public class PaymentOrchestratorTests
                 AccountId,
                 "key-1",
                 ServiceId,
-                BillAmount);
+                BillAmount,
+                agentAccountId);
         }
 
         public Guid AccountId { get; }

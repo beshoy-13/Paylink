@@ -23,17 +23,19 @@ internal sealed class WalletService : IWalletOperations
 
     }
     public Task<WalletResult> PlaceHoldAsync(Guid walletId, Guid paymentId, Money total)
-        => throw new NotImplementedException();
+        => _repository.PlaceHoldAsync(walletId, paymentId, total);
 
     public Task<WalletResult> ReleaseHoldAsync(Guid paymentId)
-        => throw new NotImplementedException();
+        => _repository.ReleaseHoldAsync(paymentId);
 
     public Task<WalletResult> CompleteHoldAsync(
         Guid paymentId, Money billAmount, Money fee, Money commission, Guid? agentId)
-        => throw new NotImplementedException();
+        => _repository.CompleteHoldAsync(
+            paymentId, billAmount, fee, commission, agentId);
 
     public Task<WalletResult> TopUpAsync(
         Guid topUpId, Guid walletId, Money amount, TopUpMethod method,
         Guid? agentId, string? reference)
-        => throw new NotImplementedException();
+        => _repository.TopUpAsync(
+            topUpId, walletId, amount, method, agentId, reference);
 }
