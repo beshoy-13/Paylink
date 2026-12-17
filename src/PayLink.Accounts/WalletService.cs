@@ -60,39 +60,39 @@ internal sealed class WalletService : IWalletOperations
 
     }
 
-public async Task<WalletResult> ReleaseHoldAsync(Guid paymentId)
-{
-    for (var attempt = 0; attempt < 3; attempt++)
+    public async Task<WalletResult> ReleaseHoldAsync(Guid paymentId)
     {
-        var hold = await _repository.GetHoldByPaymentIdAsync(paymentId);
-        if (hold is null)
-            return WalletResult.Failed(WalletFailure.HoldNotFound);
-        if (hold.Status == HoldStatus.Released)
-            return WalletResult.Success();
-        if (hold.Status == HoldStatus.Completed)
-            return WalletResult.Failed(WalletFailure.HoldAlreadyCompleted);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var hold = await _repository.GetHoldByPaymentIdAsync(paymentId);
+            if (hold is null)
+                return WalletResult.Failed(WalletFailure.HoldNotFound);
+            if (hold.Status == HoldStatus.Released)
+                return WalletResult.Success();
+            if (hold.Status == HoldStatus.Completed)
+                return WalletResult.Failed(WalletFailure.HoldAlreadyCompleted);
 
-        var wallet = await _repository.GetWalletAsync(hold.WalletId);
-        if (wallet is null)
-            return WalletResult.Failed(WalletFailure.WalletNotFound);
+            var wallet = await _repository.GetWalletAsync(hold.WalletId);
+            if (wallet is null)
+                return WalletResult.Failed(WalletFailure.WalletNotFound);
 
-        var now = DateTimeOffset.UtcNow;
-        wallet.Touch();                   
-        hold.MarkReleased(now);
-        _repository.AddEntry(new LedgerEntry(hold.WalletId, hold.Amount,
-            LedgerEntryType.Release, now, paymentId: paymentId));
+            var now = DateTimeOffset.UtcNow;
+            wallet.Touch();
+            hold.MarkReleased(now);
+            _repository.AddEntry(new LedgerEntry(hold.WalletId, hold.Amount,
+                LedgerEntryType.Release, now, paymentId: paymentId));
 
-        if (await _repository.TrySaveAsync())
-            return WalletResult.Success();
+            if (await _repository.TrySaveAsync())
+                return WalletResult.Success();
+        }
+
+        return WalletResult.Failed(WalletFailure.ConcurrentUpdate);
     }
-
-    return WalletResult.Failed(WalletFailure.ConcurrentUpdate);
-}
 
     public async Task<WalletResult> CompleteHoldAsync(
         Guid paymentId, Money billAmount, Money fee, Money commission, Guid? agentId)
     {
-        for(var attempt = 0; attempt < 3; attempt++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             var hold = await _repository.GetHoldByPaymentIdAsync(paymentId);
             if (hold is null)
@@ -135,10 +135,10 @@ public async Task<WalletResult> ReleaseHoldAsync(Guid paymentId)
                 _repository.AddEntry(new LedgerEntry(agentWalletId!.Value, commission,
                                                     LedgerEntryType.Commission, now, paymentId: paymentId));
 
-            if(await _repository.TrySaveAsync())
+            if (await _repository.TrySaveAsync())
                 return WalletResult.Success();
         }
-        
+
         return WalletResult.Failed(WalletFailure.ConcurrentUpdate);
     }
 
