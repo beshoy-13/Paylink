@@ -1,34 +1,49 @@
-// using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
-// using PayLink.Fees;
-// using PayLink.SharedKernel;
+using PayLink.Fees;
+using PayLink.SharedKernel;
 
-// namespace PayLink.Api.Controllers;
+namespace PayLink.Api.Controllers;
 
-// public record FeeQuoteResponse(decimal Amount, decimal Fee, decimal Total, bool PromotionApplied);
+public sealed record FeeQuoteResponse(decimal Amount, decimal Fee, decimal Total);
 
-// [ApiController]
-// [Route("api/fees")]
-// public class FeesController(IFeeCalculation fees) : ControllerBase
-// {
-//     private const decimal LargestAmount = 1_000_000_000m;
+[Authorize]
+[Route("api/v1/fees")]
+public sealed class FeesController(IFeeCalculation fees) : ApiControllerBase
+{
+    [HttpGet("quote")]
+    [ProducesResponseType<FeeQuoteResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<FeeQuoteResponse> Quote(
+        [FromQuery] Guid billerServiceId,
+        [FromQuery] decimal amount)
+    {
+        if (amount <= 0m || decimal.Round(amount, 2) != amount)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid amount",
+                Detail = "Amount must be positive with at most 2 decimal places."
+            });
+        }
 
-//     [HttpGet("quote")]
-//     [ProducesResponseType<FeeQuoteResponse>(StatusCodes.Status200OK)]
-//     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-//     [ProducesResponseType(StatusCodes.Status404NotFound)]
-//     public async Task<ActionResult<FeeQuoteResponse>> Quote(
-//         [FromQuery] Guid billerServiceId, [FromQuery] decimal amount, CancellationToken cancellationToken)
-//     {
-//         if (amount <= 0m || amount > LargestAmount || decimal.Round(amount, 2) != amount)
-//         {
-//             ModelState.AddModelError(nameof(amount), "Amount must be positive with at most 2 decimal places.");
-//             return ValidationProblem(ModelState);
-//         }
-
-//         var quote = await fees.QuoteAsync(billerServiceId, Money.Of(amount), cancellationToken);
-//         if (quote is null) return NotFound();
-
-//         return new FeeQuoteResponse(quote.Amount.Amount, quote.Fee.Amount, quote.Total.Amount, quote.PromotionApplied);
-//     }
-// }
+        try
+        {
+            Money originalAmount = Money.Of(amount);
+            Money fee = fees.CalculateFee(billerServiceId, originalAmount);
+            return Ok(new FeeQuoteResponse(originalAmount.Amount, fee.Amount, (originalAmount + fee).Amount));
+        }
+        catch (FeeRuleNotFoundException exception)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Fee rule not found",
+                Detail = exception.Message
+            });
+        }
+    }
+}
