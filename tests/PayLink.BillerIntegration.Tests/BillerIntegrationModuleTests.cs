@@ -6,10 +6,14 @@ namespace PayLink.BillerIntegration.Tests;
 public class BillerIntegrationModuleTests
 {
     [Fact]
-    public void AddBillerIntegration_RegistersElectroCoFromConfiguration()
+    public void AddBillerIntegration_RegistersEveryBillerFromConfiguration()
     {
         IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Billers:ElectroCo:BaseUrl"] = "http://electroco" })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Billers:ElectroCo:BaseUrl"] = "http://electroco",
+                ["Billers:AquaCo:BaseUrl"] = "http://aquaco"
+            })
             .Build();
         ServiceCollection services = new();
 
@@ -17,8 +21,9 @@ public class BillerIntegrationModuleTests
 
         using ServiceProvider provider = services.BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
-        IBillerAdapter adapter = scope.ServiceProvider.GetRequiredService<IBillerAdapterFactory>().Create("ELECTROCO");
-        Assert.IsType<ElectroCoAdapter>(adapter);
+        IBillerAdapterFactory factory = scope.ServiceProvider.GetRequiredService<IBillerAdapterFactory>();
+        Assert.IsType<ElectroCoAdapter>(factory.Create("ELECTROCO"));
+        Assert.IsType<AquaCoAdapter>(factory.Create("AQUACO"));
     }
 
     [Fact]
