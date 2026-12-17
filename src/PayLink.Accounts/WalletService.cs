@@ -5,10 +5,13 @@ namespace PayLink.Accounts;
 internal sealed class WalletService : IWalletOperations
 {
     private readonly IWalletRepository _repository;
+    private readonly ICardGateway _cardGateway;
 
-    public WalletService(IWalletRepository repository)
+    public WalletService(IWalletRepository repository, ICardGateway? cardGateway = null)
     {
         _repository = repository;
+        _cardGateway = cardGateway ?? new SimulatedCardGateway();
+
     }
 
     public async Task<WalletBalances?> GetBalancesAsync(Guid walletId)
@@ -195,8 +198,6 @@ internal sealed class WalletService : IWalletOperations
             Wallet? agentWallet = null;
             WalletFailure? failure = null;
 
-            var cardGateway = new SimulatedCardGateway();
-
             if (isAgentCash)
             {
                 var agentWalletId = await _repository.GetWalletIdByAccountIdAsync(initiatorId);
@@ -218,7 +219,7 @@ internal sealed class WalletService : IWalletOperations
             }
             else
             {
-                cardApproved ??= await cardGateway.ChargeAsync(reference ?? "", amount);
+                cardApproved ??= await _cardGateway.ChargeAsync(topUpId, reference ?? "", amount);
                 if (cardApproved == false)
                     failure = WalletFailure.CardDeclined;
             }
@@ -229,7 +230,6 @@ internal sealed class WalletService : IWalletOperations
 
             if (failure is null)
             {
-                wallet.Touch();
                 _repository.AddEntry(new LedgerEntry(walletId, amount,
                     LedgerEntryType.TopUp, now, topUpId: topUpId));
 

@@ -4,5 +4,5 @@ namespace PayLink.Accounts;
 
 public interface ICardGateway
 {
-    Task<bool> ChargeAsync(string cardToken, Money amount);
+    Task<bool> ChargeAsync(Guid topUpId, string cardToken, Money amount);
 }
