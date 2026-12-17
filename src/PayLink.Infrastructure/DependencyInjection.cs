@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
         services.AddScoped<IPaymentStore, EfPaymentStore>();
+        services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
         services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddSingleton<PaymentLimitOptions>(provider =>
