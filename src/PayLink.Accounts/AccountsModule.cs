@@ -8,6 +8,7 @@ public static class AccountsModule
         this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<IWalletOperations, WalletService>();
+        services.AddScoped<ICardGateway, SimulatedCardGateway>();
         return services;
     }
 }
