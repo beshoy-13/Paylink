@@ -375,15 +375,15 @@ public sealed class PaymentOrchestrator
         }
 
         payment.TransitionTo(PaymentStatus.Completed);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
-        await PublishEventAsync(new PaymentCompleted(
+        await PublishEventAsync(new PaymentCompletedIntegrationEvent(
             payment.Id,
             payment.AccountId,
             GetReference(payment),
-            payment.Amount,
-            payment.FeeAmount,
-            payment.TotalAmount,
+            payment.Amount.Amount,
+            payment.FeeAmount.Amount,
+            payment.TotalAmount.Amount,
             DateTimeOffset.UtcNow));
+        await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return null;
     }
@@ -416,14 +416,14 @@ public sealed class PaymentOrchestrator
             if (release.Succeeded)
             {
                 payment.TransitionTo(PaymentStatus.Refunded);
-                await _paymentStore.SaveAsync(payment, cancellationToken);
-                await PublishEventAsync(new PaymentRefunded(
+                await PublishEventAsync(new PaymentRefundedIntegrationEvent(
                     payment.Id,
                     payment.AccountId,
                     GetReference(payment),
-                    payment.TotalAmount,
+                    payment.TotalAmount.Amount,
                     payment.FailureReason ?? "The payment could not be completed.",
                     DateTimeOffset.UtcNow));
+                await _paymentStore.SaveAsync(payment, cancellationToken);
             }
             else
             {
@@ -456,18 +456,19 @@ public sealed class PaymentOrchestrator
         // reconciliation resolves it.
         // Do not store a failure reason for uncertain outcomes.
         payment.TransitionTo(PaymentStatus.Unknown);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
-        await PublishEventAsync(new PaymentProcessing(
+        await PublishEventAsync(new PaymentProcessingIntegrationEvent(
             payment.Id,
             payment.AccountId,
             GetReference(payment),
-            payment.Amount,
+            payment.Amount.Amount,
             DateTimeOffset.UtcNow));
+        await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return reason;
     }
 
     private async Task PublishEventAsync<TEvent>(TEvent domainEvent)
+        where TEvent : class
     {
         if (_eventPublisher is null)
         {
@@ -485,7 +486,7 @@ public sealed class PaymentOrchestrator
         {
             _logger.LogError(
                 ex,
-                "Payment event publication failed after the payment was saved. EventType={EventType}",
+                "Payment event could not be staged for the outbox; the payment state will still be saved. EventType={EventType}",
                 typeof(TEvent).Name);
         }
     }

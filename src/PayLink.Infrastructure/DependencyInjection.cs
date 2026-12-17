@@ -1,3 +1,5 @@
+using MassTransit;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
         services.AddScoped<IPaymentStore, EfPaymentStore>();
-        services.AddScoped<IEventPublisher, InProcessEventPublisher>();
+        services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
 
         // Notifications use the module's existing in-memory development adapters.
         services.AddSingleton<INotificationRepository, InMemoryNotificationRepository>();
@@ -48,12 +50,50 @@ public static class DependencyInjection
         services.AddScoped<IRecipientDirectory, AccountRecipientDirectory>();
         services.AddScoped<INotificationDispatch, NotificationService>();
         services.AddScoped<PaymentNotificationHandler>();
-        services.AddScoped<IEventHandler<PaymentProcessing>>(provider =>
-            provider.GetRequiredService<PaymentNotificationHandler>());
-        services.AddScoped<IEventHandler<PaymentCompleted>>(provider =>
-            provider.GetRequiredService<PaymentNotificationHandler>());
-        services.AddScoped<IEventHandler<PaymentRefunded>>(provider =>
-            provider.GetRequiredService<PaymentNotificationHandler>());
+
+        var rabbitMq = configuration.GetSection("RabbitMq");
+        services.AddMassTransit(bus =>
+        {
+            bus.AddConsumer<PaymentProcessingConsumer>();
+            bus.AddConsumer<PaymentCompletedConsumer>();
+            bus.AddConsumer<PaymentRefundedConsumer>();
+
+            bus.AddEntityFrameworkOutbox<PayLinkDbContext>(outbox =>
+            {
+                outbox.UsePostgres();
+                outbox.UseBusOutbox(options =>
+                    options.ConfigureDeliveryRetry(retry =>
+                        retry.Intervals(
+                            TimeSpan.FromSeconds(1),
+                            TimeSpan.FromSeconds(5),
+                            TimeSpan.FromSeconds(30))));
+            });
+
+            bus.AddConfigureEndpointsCallback((context, _, endpoint) =>
+            {
+                endpoint.UseMessageRetry(retry =>
+                    retry.Exponential(
+                        retryLimit: 3,
+                        minInterval: TimeSpan.FromSeconds(1),
+                        maxInterval: TimeSpan.FromSeconds(30),
+                        intervalDelta: TimeSpan.FromSeconds(5)));
+                endpoint.UseEntityFrameworkOutbox<PayLinkDbContext>(context);
+            });
+
+            bus.UsingRabbitMq((context, cfg) =>
+            {
+                cfg.Host(
+                    rabbitMq["Host"] ?? "localhost",
+                    rabbitMq.GetValue<ushort?>("Port") ?? 5672,
+                    rabbitMq["VirtualHost"] ?? "/",
+                    host =>
+                    {
+                        host.Username(rabbitMq["Username"] ?? "guest");
+                        host.Password(rabbitMq["Password"] ?? "guest");
+                    });
+                cfg.ConfigureEndpoints(context);
+            });
+        });
 
         // Fees
         services.TryAddSingleton(TimeProvider.System);

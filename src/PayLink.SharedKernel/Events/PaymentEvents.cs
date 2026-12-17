@@ -1,8 +1,7 @@
 namespace PayLink.SharedKernel.Events;
 
-// In-process events published by PayLink.Payments after the new state is saved
-// (see docs/design/architecture-diagram.puml). Other modules subscribe to them
-// instead of calling Payments' internal classes.
+// Module-local event shapes consumed by PaymentNotificationHandler.
+// MassTransit messages are defined separately in PaymentIntegrationEvents.cs.
 
 // The payment became Unknown (biller timeout): the customer is told it is being processed.
 public sealed record PaymentProcessing(
