@@ -139,10 +139,12 @@ public sealed class PaymentIntegrationFixture : IAsyncLifetime
             VALUES ({walletId}, {accountId}, {0});
             """);
 
-        var topUpId = Guid.NewGuid();
+        // TopUpId stays NULL: the opening credit is fixture data, not a real TopUp
+        // aggregate. The newer schema has an FK from ledger_entries.TopUpId to
+        // topups(Id), and balance calculation does not depend on that column.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ledger_entries ("Id", "WalletId", "TopUpId", "PaymentId", "RefundRequestId", "Amount", "EntryType", "Description", "CreatedAt")
-            VALUES ({Guid.NewGuid()}, {walletId}, {topUpId}, {null}, {null}, {amountValue}, {"TopUp"}, {"Integration test opening credit"}, {now});
+            VALUES ({Guid.NewGuid()}, {walletId}, {null}, {null}, {null}, {amountValue}, {"TopUp"}, {"Integration test opening credit"}, {now});
             """);
 
         return new SeededCustomer(accountId, walletId);
