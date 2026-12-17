@@ -127,7 +127,7 @@ public class TopUpTests(PostgresFixture postgres)
         Guid topUpId, Guid walletId, decimal amount, string token = "tok_ok")
     {
         await using var db = postgres.CreateDbContext();
-        return await new WalletService(new WalletRepository(db))
+        return await new WalletService(new WalletRepository(db), new EfAuditLogger(db))
             .TopUpAsync(topUpId, walletId, Money.Of(amount), TopUpMethod.Card, null, token);
     }
 
@@ -135,14 +135,14 @@ public class TopUpTests(PostgresFixture postgres)
         Guid topUpId, Guid walletId, decimal amount, Guid agentId)
     {
         await using var db = postgres.CreateDbContext();
-        return await new WalletService(new WalletRepository(db))
+        return await new WalletService(new WalletRepository(db), new EfAuditLogger(db))
             .TopUpAsync(topUpId, walletId, Money.Of(amount), TopUpMethod.AgentCash, agentId, null);
     }
 
     private async Task<Money> AvailableAsync(Guid walletId)
     {
         await using var db = postgres.CreateDbContext();
-        var balances = await new WalletService(new WalletRepository(db)).GetBalancesAsync(walletId);
+        var balances = await new WalletService(new WalletRepository(db), new EfAuditLogger(db)).GetBalancesAsync(walletId);
         return balances!.AvailableBalance;
     }
 
