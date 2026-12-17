@@ -20,7 +20,8 @@ public sealed class NotificationRetryRegistrationTests
             {
                 ["Notifications:MaxRetries"] = "5",
                 ["Notifications:RetryInterval"] = "00:00:02",
-                ["Notifications:RetrySweepInterval"] = "00:00:00.250"
+                ["Notifications:RetrySweepInterval"] = "00:00:00.250",
+                ["Notifications:SimulatePushTokens"] = "false"
             })
             .Build();
         var services = new ServiceCollection();
@@ -55,6 +56,7 @@ public sealed class NotificationRetryRegistrationTests
             Assert.Equal(5, options.MaxRetries);
             Assert.Equal(TimeSpan.FromSeconds(2), options.RetryInterval);
             Assert.Equal(TimeSpan.FromMilliseconds(250), options.RetrySweepInterval);
+            Assert.False(options.SimulatePushTokens);
             Assert.Contains(provider.GetServices<IHostedService>(), service =>
                 service is NotificationRetryHostedService);
         }
