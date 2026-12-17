@@ -23,7 +23,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
                   paymentId: Guid.NewGuid(), description: "Hold of 50.25"));
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(wallet.Id);
 
@@ -36,7 +36,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
     public async Task GetBalances_UnknownWallet_ReturnsNull()
     {
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(Guid.NewGuid());
 
@@ -51,7 +51,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
         await SeedAsync(account, wallet);
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(wallet.Id);
 
@@ -74,7 +74,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
             Entry(walletB.Id, 200m, LedgerEntryType.Hold));
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(walletA.Id);
 
@@ -98,7 +98,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
             Entry(wallet.Id, 30m, LedgerEntryType.FinalCharge));
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(wallet.Id);
 

@@ -26,7 +26,7 @@ public class WalletConcurrencyTests(PostgresFixture postgres)
             async Task<WalletResult> TryHoldAsync()
             {
                 await using var db = postgres.CreateDbContext();
-                return await new WalletService(new WalletRepository(db))
+                return await new WalletService(new WalletRepository(db), new EfAuditLogger(db))
                     .PlaceHoldAsync(wallet.Id, Guid.NewGuid(), Money.Of(60m));
             }
 
@@ -36,7 +36,7 @@ public class WalletConcurrencyTests(PostgresFixture postgres)
             Assert.Contains(results, r => r.Failure == WalletFailure.InsufficientFunds);
 
             await using var readDb = postgres.CreateDbContext();
-            var balances = await new WalletService(new WalletRepository(readDb))
+            var balances = await new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb))
                 .GetBalancesAsync(wallet.Id);
             Assert.Equal(Money.Of(40m), balances!.AvailableBalance);
             Assert.Equal(Money.Of(60m), balances.HeldBalance);
@@ -66,13 +66,13 @@ public class WalletConcurrencyTests(PostgresFixture postgres)
             async Task<WalletResult> ReleaseAsync()
             {
                 await using var db = postgres.CreateDbContext();
-                return await new WalletService(new WalletRepository(db)).ReleaseHoldAsync(paymentId);
+                return await new WalletService(new WalletRepository(db), new EfAuditLogger(db)).ReleaseHoldAsync(paymentId);
             }
 
             async Task<WalletResult> CompleteAsync()
             {
                 await using var db = postgres.CreateDbContext();
-                return await new WalletService(new WalletRepository(db))
+                return await new WalletService(new WalletRepository(db), new EfAuditLogger(db))
                     .CompleteHoldAsync(paymentId, Money.Of(100m), Money.Of(2m), Money.Zero, null);
             }
 
