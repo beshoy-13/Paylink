@@ -16,6 +16,7 @@ using PayLink.Infrastructure.Repositories;
 using PayLink.Notifications;
 using PayLink.Payments;
 using PayLink.SharedKernel.Events;
+using PayLink.SharedKernel.Auditing;
 
 
 namespace PayLink.Infrastructure;
@@ -107,6 +108,9 @@ public static class DependencyInjection
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<TimeZoneInfo>(),
                 sp.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>()));
+        
+        // Audit Event
+        services.AddScoped<IAuditLogger, EfAuditLogger>();
 
 
         return services;
