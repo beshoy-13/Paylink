@@ -60,66 +60,86 @@ internal sealed class WalletService : IWalletOperations
 
     }
 
-    public async Task<WalletResult> ReleaseHoldAsync(Guid paymentId)
+public async Task<WalletResult> ReleaseHoldAsync(Guid paymentId)
+{
+    for (var attempt = 0; attempt < 3; attempt++)
     {
         var hold = await _repository.GetHoldByPaymentIdAsync(paymentId);
         if (hold is null)
             return WalletResult.Failed(WalletFailure.HoldNotFound);
         if (hold.Status == HoldStatus.Released)
-            return WalletResult.Success();                                // a repeat
+            return WalletResult.Success();
         if (hold.Status == HoldStatus.Completed)
             return WalletResult.Failed(WalletFailure.HoldAlreadyCompleted);
 
-        var now = DateTimeOffset.UtcNow;
-        hold.MarkReleased(now);
-        _repository.AddEntry(new LedgerEntry(hold.WalletId, hold.Amount, LedgerEntryType.Release,
-                                            now, paymentId: paymentId));
-        await _repository.SaveChangesAsync();
+        var wallet = await _repository.GetWalletAsync(hold.WalletId);
+        if (wallet is null)
+            return WalletResult.Failed(WalletFailure.WalletNotFound);
 
-        return WalletResult.Success();
+        var now = DateTimeOffset.UtcNow;
+        wallet.Touch();                   
+        hold.MarkReleased(now);
+        _repository.AddEntry(new LedgerEntry(hold.WalletId, hold.Amount,
+            LedgerEntryType.Release, now, paymentId: paymentId));
+
+        if (await _repository.TrySaveAsync())
+            return WalletResult.Success();
     }
+
+    return WalletResult.Failed(WalletFailure.ConcurrentUpdate);
+}
 
     public async Task<WalletResult> CompleteHoldAsync(
         Guid paymentId, Money billAmount, Money fee, Money commission, Guid? agentId)
     {
-        var hold = await _repository.GetHoldByPaymentIdAsync(paymentId);
-        if (hold is null)
-            return WalletResult.Failed(WalletFailure.HoldNotFound);
-        if (hold.Status == HoldStatus.Completed)
-            return WalletResult.Success();                                // a repeat
-        if (hold.Status == HoldStatus.Released)
-            return WalletResult.Failed(WalletFailure.HoldAlreadyReleased);
+        for(var attempt = 0; attempt < 3; attempt++)
+        {
+            var hold = await _repository.GetHoldByPaymentIdAsync(paymentId);
+            if (hold is null)
+                return WalletResult.Failed(WalletFailure.HoldNotFound);
+            if (hold.Status == HoldStatus.Completed)
+                return WalletResult.Success();                                // a repeat
+            if (hold.Status == HoldStatus.Released)
+                return WalletResult.Failed(WalletFailure.HoldAlreadyReleased);
 
-        if (billAmount + fee != hold.Amount || commission > fee
-            || (commission > Money.Zero && agentId is null))
-            return WalletResult.Failed(WalletFailure.InvalidAmount);
+            if (billAmount + fee != hold.Amount || commission > fee
+                || (commission > Money.Zero && agentId is null))
+                return WalletResult.Failed(WalletFailure.InvalidAmount);
 
-        // Look everything up before changing anything.
-        var feeIncome = fee - commission;
-        Guid? systemWalletId = null;
-        Guid? agentWalletId = null;
-        if (feeIncome > Money.Zero)
-            systemWalletId = await _repository.GetSystemWalletIdAsync();
-        if (commission > Money.Zero)
-            agentWalletId = await _repository.GetWalletIdByAccountIdAsync(agentId!.Value);
+            // Look everything up before changing anything.
+            var feeIncome = fee - commission;
+            Guid? systemWalletId = null;
+            Guid? agentWalletId = null;
+            if (feeIncome > Money.Zero)
+                systemWalletId = await _repository.GetSystemWalletIdAsync();
+            if (commission > Money.Zero)
+                agentWalletId = await _repository.GetWalletIdByAccountIdAsync(agentId!.Value);
 
-        if ((feeIncome > Money.Zero && systemWalletId is null)
-            || (commission > Money.Zero && agentWalletId is null))
-            return WalletResult.Failed(WalletFailure.WalletNotFound);
+            if ((feeIncome > Money.Zero && systemWalletId is null)
+                || (commission > Money.Zero && agentWalletId is null))
+                return WalletResult.Failed(WalletFailure.WalletNotFound);
 
-        var now = DateTimeOffset.UtcNow;
-        hold.MarkCompleted(now);
-        _repository.AddEntry(new LedgerEntry(hold.WalletId, hold.Amount, LedgerEntryType.FinalCharge,
-                                            now, paymentId: paymentId));
-        if (feeIncome > Money.Zero)
-            _repository.AddEntry(new LedgerEntry(systemWalletId!.Value, feeIncome,
-                                                LedgerEntryType.FeeIncome, now, paymentId: paymentId));
-        if (commission > Money.Zero)
-            _repository.AddEntry(new LedgerEntry(agentWalletId!.Value, commission,
-                                                LedgerEntryType.Commission, now, paymentId: paymentId));
+            var wallet = await _repository.GetWalletAsync(hold.WalletId);
+            if (wallet is null)
+                return WalletResult.Failed(WalletFailure.WalletNotFound);
 
-        await _repository.SaveChangesAsync();
-        return WalletResult.Success();
+            var now = DateTimeOffset.UtcNow;
+            wallet.Touch();
+            hold.MarkCompleted(now);
+            _repository.AddEntry(new LedgerEntry(hold.WalletId, hold.Amount, LedgerEntryType.FinalCharge,
+                                                now, paymentId: paymentId));
+            if (feeIncome > Money.Zero)
+                _repository.AddEntry(new LedgerEntry(systemWalletId!.Value, feeIncome,
+                                                    LedgerEntryType.FeeIncome, now, paymentId: paymentId));
+            if (commission > Money.Zero)
+                _repository.AddEntry(new LedgerEntry(agentWalletId!.Value, commission,
+                                                    LedgerEntryType.Commission, now, paymentId: paymentId));
+
+            if(await _repository.TrySaveAsync())
+                return WalletResult.Success();
+        }
+        
+        return WalletResult.Failed(WalletFailure.ConcurrentUpdate);
     }
 
     public Task<WalletResult> TopUpAsync(
