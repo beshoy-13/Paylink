@@ -37,7 +37,7 @@ builder.Services.AddAccountsModule(builder.Configuration);
 
 var app = builder.Build();
 
-app.UseExceptionHandler();                                   // must be first
+app.UseExceptionHandler();   // must be first
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
