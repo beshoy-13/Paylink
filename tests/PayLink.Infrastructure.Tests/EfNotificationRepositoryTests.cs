@@ -39,8 +39,11 @@ public sealed class EfNotificationRepositoryTests(PostgresFixture fixture)
             var restored = Assert.Single(await repository.GetByPaymentAsync(paymentId));
 
             Assert.Equal(NotificationStatus.Pending, restored.Status);
-            Assert.Equal(now.AddMinutes(1), restored.NextAttemptAt);
-            Assert.Equal(new NotificationAttempt(1, now, "gateway timeout"), Assert.Single(restored.Attempts));
+            AssertTimestampWithinPostgresPrecision(now.AddMinutes(1), restored.NextAttemptAt);
+            var attempt = Assert.Single(restored.Attempts);
+            Assert.Equal(1, attempt.Number);
+            AssertTimestampWithinPostgresPrecision(now, attempt.AttemptedAt);
+            Assert.Equal("gateway timeout", attempt.Error);
 
             var duplicate = Notification.Create(
                 accountId,
@@ -52,6 +55,17 @@ public sealed class EfNotificationRepositoryTests(PostgresFixture fixture)
                 now);
             Assert.False(await repository.TryAddAsync(duplicate));
         }
+    }
+
+    private static void AssertTimestampWithinPostgresPrecision(
+        DateTimeOffset expected,
+        DateTimeOffset? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.InRange(
+            (actual.Value - expected).Duration(),
+            TimeSpan.Zero,
+            TimeSpan.FromTicks(TimeSpan.TicksPerMicrosecond));
     }
 
     public sealed class NotificationPersistenceModelTests
