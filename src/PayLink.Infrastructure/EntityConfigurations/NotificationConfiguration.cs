@@ -34,11 +34,11 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         builder.Property(notification => notification.NextAttemptAt);
 
         builder.HasIndex(notification => new
-            {
-                notification.PaymentId,
-                notification.Template,
-                notification.Channel
-            })
+        {
+            notification.PaymentId,
+            notification.Template,
+            notification.Channel
+        })
             .IsUnique()
             .HasFilter("\"PaymentId\" IS NOT NULL")
             .HasDatabaseName("UX_notifications_PaymentId_Template_Channel");
