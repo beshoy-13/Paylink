@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
         services.AddScoped<IPaymentStore, EfPaymentStore>();
+        services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
 
         // Notifications use the module's existing in-memory development adapters.

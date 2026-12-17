@@ -6,6 +6,42 @@ namespace PayLink.Api.IntegrationTests;
 
 public sealed class AuthenticationBoundaryTests
 {
+    [Fact]
+    public async Task FeeUpdate_NonAdmin_ReturnsForbidden()
+    {
+        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer");
+        using var client = factory.CreateClient();
+        using var content = new StringContent("{\"fee\":3.00}", Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(
+            HttpMethod.Put,
+            "/api/v1/admin/fees/f0000000-0000-0000-0000-000000000001")
+        {
+            Content = content
+        };
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task FeeUpdate_NegativeFee_ReturnsBadRequest()
+    {
+        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin");
+        using var client = factory.CreateClient();
+        using var content = new StringContent("{\"fee\":-1.00}", Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(
+            HttpMethod.Put,
+            "/api/v1/admin/fees/f0000000-0000-0000-0000-000000000001")
+        {
+            Content = content
+        };
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
