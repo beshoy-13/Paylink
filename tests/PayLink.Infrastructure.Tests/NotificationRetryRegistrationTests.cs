@@ -26,6 +26,19 @@ public sealed class NotificationRetryRegistrationTests
         services.AddLogging();
         services.AddInfrastructure(configuration);
 
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(INotificationRepository) &&
+            descriptor.ImplementationType == typeof(InMemoryNotificationRepository));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(IRecipientDirectory) &&
+            descriptor.ImplementationType == typeof(AccountRecipientDirectory));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(INotificationDispatch) &&
+            descriptor.ImplementationType == typeof(NotificationService));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(PaymentNotificationHandler));
+        Assert.Equal(2, services.Count(descriptor => descriptor.ServiceType == typeof(INotificationSender)));
+
         var provider = services.BuildServiceProvider(validateScopes: true);
         try
         {
