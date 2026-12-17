@@ -395,13 +395,12 @@ note right of Payment
 end note
 
 note right of PaymentIdempotency
-  Intended future database schema:
   PRIMARY KEY (AccountId, Key) prevents duplicate
   requests within an account. PaymentId is UNIQUE.
   RequestFingerprint detects a changed request.
   Status distinguishes InProgress from Completed.
-  The current application exposes a store port only;
-  this table and its constraints are not implemented.
+  The Infrastructure EF mapping and PostgreSQL
+  adapter persist this table and enforce its constraints.
 end note
 
 note right of BillerService

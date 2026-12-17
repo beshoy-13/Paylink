@@ -39,7 +39,9 @@ app.MapPost("/payments", async (PaymentRequest request) =>
 app.MapGet("/payments/{paymentReference}", (string paymentReference) =>
     payments.TryGetValue(paymentReference, out PaymentResponse? response)
         ? Results.Ok(response)
-        : Results.NotFound());
+        : Results.Json(
+            new PaymentResponse(paymentReference, "not_found", null, "Payment not found"),
+            statusCode: StatusCodes.Status404NotFound));
 
 app.Run();
 

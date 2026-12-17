@@ -8,6 +8,14 @@ public enum PaymentIdempotencyStatus
 
 public sealed class PaymentIdempotency
 {
+    // Used only by the persistence layer to rehydrate an existing entry.
+    private PaymentIdempotency()
+    {
+        Key = string.Empty;
+        RequestFingerprint = string.Empty;
+        Payment = null!;
+    }
+
     public PaymentIdempotency(
         Guid accountId,
         string key,
