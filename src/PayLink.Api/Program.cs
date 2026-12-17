@@ -4,6 +4,7 @@ using PayLink.Accounts;
 using PayLink.Api.Infrastructure;
 using PayLink.Fees;
 using PayLink.Infrastructure;
+using PayLink.Infrastructure.Billers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +14,7 @@ builder.Services.AddProblemDetails();                       // RFC 9457 error bo
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddFeesModule(builder.Configuration);
+builder.Services.AddBillerCatalog(builder.Configuration);
 
 const string temporaryAuthenticationScheme = "PayLinkFailClosed";
 // TODO: Replace this fail-closed scheme when the team's real authentication integration is available.
@@ -35,7 +37,7 @@ builder.Services.AddAccountsModule(builder.Configuration);
 
 var app = builder.Build();
 
-app.UseExceptionHandler();                                   // must be first
+app.UseExceptionHandler();   // must be first
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

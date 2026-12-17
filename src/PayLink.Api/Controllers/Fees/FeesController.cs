@@ -7,7 +7,6 @@ using PayLink.SharedKernel;
 namespace PayLink.Api.Controllers;
 
 public sealed record FeeQuoteResponse(decimal Amount, decimal Fee, decimal Total);
-
 [Authorize]
 [Route("api/v1/fees")]
 public sealed class FeesController(IFeeCalculation fees) : ApiControllerBase

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using PayLink.Fees;
+using PayLink.Infrastructure.Fees;
 using PayLink.SharedKernel;
 
 namespace PayLink.Infrastructure.Tests;
@@ -82,6 +83,19 @@ public class ConfiguredFeeStrategyResolverTests
         configuration[Key("Fee")] = "3.00";
         configuration.Reload();
 
+        Assert.Equal(Money.Of(3.00m), fees.CalculateFee(Service, Money.Of(350m)));
+    }
+
+    [Fact]
+    public async Task Administration_update_is_used_by_the_next_inquiry()
+    {
+        var (fees, configuration) = Create(("Type", "Fixed"), ("Fee", "2.50"));
+        IFeeConfigurationStore store = new ConfiguredFeeConfigurationStore(configuration);
+
+        FeeConfigurationUpdateResult update =
+            await store.UpdateFixedFeeAsync(Service, 3.00m);
+
+        Assert.True(update.Succeeded);
         Assert.Equal(Money.Of(3.00m), fees.CalculateFee(Service, Money.Of(350m)));
     }
 
