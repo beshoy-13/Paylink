@@ -27,8 +27,8 @@ public class ConfiguredFeeStrategyResolverTests
             .AddFeesModule(configuration)
             .BuildServiceProvider();
 
-            
-            
+
+
 
         return (provider.GetRequiredService<IFeeCalculation>(), configuration);
     }
