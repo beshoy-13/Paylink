@@ -28,11 +28,10 @@ public sealed class InMemoryFraudActivityStore : IFraudActivityStore
         CancellationToken cancellationToken = default) =>
         Task.FromResult(_accounts.TryGetValue(accountId, out var account) ? account : null);
 
-    public Task<IReadOnlyList<FraudPaymentActivity>> GetPaymentsAsync(
-        Guid accountId,
-        CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<FraudPaymentActivity>> GetPaymentsSinceAsync(
+        Guid accountId, DateTimeOffset since, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<FraudPaymentActivity>>(
-            _payments.TryGetValue(accountId, out var payments)
-                ? payments.ToArray()
+            _payments.TryGetValue(accountId, out var q)
+                ? q.Where(p => p.CreatedAt >= since).ToArray()
                 : Array.Empty<FraudPaymentActivity>());
 }
