@@ -10,18 +10,26 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
+    env:
+      JWT_KEY: ${{ secrets.JWT_KEY }}
+      ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Validate deployment secrets
+        run: |
+          for name in JWT_KEY ADMIN_EMAIL ADMIN_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "$name is required"
+              exit 1
+            fi
+          done
       - name: Deploy
-        env:
-          JWT_KEY: ${{ secrets.JWT_KEY }}
         run: ./scripts/deploy.sh
       - name: Roll back
         if: failure()
-        env:
-          JWT_KEY: ${{ secrets.JWT_KEY }}
         run: ./scripts/rollback.sh
       - name: Show container logs
         if: failure()
