@@ -133,6 +133,7 @@ public sealed class PaymentOrchestrator
             var check = await CheckServiceAsync(
                 command.BillerServiceId,
                 command.Amount,
+                command.Fields,
                 cancellationToken);
 
             if (check.Service is null)
@@ -144,6 +145,7 @@ public sealed class PaymentOrchestrator
         }
 
         string? processReason = null;
+        bool replayed = existing is not null;
 
         var result = await _idempotency.ExecuteAsync(
             request,
@@ -157,6 +159,7 @@ public sealed class PaymentOrchestrator
                     var check = await CheckServiceAsync(
                         payment.BillerServiceId,
                         payment.Amount,
+                        command.Fields,
                         token);
 
                     if (check.Service is null)
@@ -185,14 +188,23 @@ public sealed class PaymentOrchestrator
                 PaymentOutcomeKind.InProgress,
                 result.Payment.Id,
                 result.Payment.Status,
-                "The payment is still being processed.");
+                "The payment is still being processed.",
+                replayed);
+        }
+
+        var kind = ToOutcomeKind(result.Payment.Status);
+        if (kind == PaymentOutcomeKind.Completed &&
+            processReason == "the payment completion could not be persisted.")
+        {
+            kind = PaymentOutcomeKind.PersistenceFailed;
         }
 
         return new PaymentOutcome(
-            ToOutcomeKind(result.Payment.Status),
+            kind,
             result.Payment.Id,
             result.Payment.Status,
-            processReason ?? result.Payment.FailureReason);
+            processReason ?? result.Payment.FailureReason,
+            replayed);
     }
 
     /// <summary>
@@ -248,10 +260,22 @@ public sealed class PaymentOrchestrator
         }
 
         payment.TransitionTo(PaymentStatus.FundsHeld);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment funds-held transition was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment state could not be persisted.";
+        }
 
         payment.TransitionTo(PaymentStatus.SentToBiller);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment sent-to-biller transition was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment state could not be persisted.";
+        }
 
         // Resolve the adapter before calling the biller. A missing/unsupported
         // adapter is a known failure and must not be treated as an uncertain
@@ -374,6 +398,11 @@ public sealed class PaymentOrchestrator
         }
 
         payment.TransitionTo(PaymentStatus.Completed);
+
+        // Stage the integration event in the same DbContext transaction as the
+        // payment state change, then persist both in one SaveChanges call. This
+        // keeps the payment state and its outbox message atomic: either both
+        // are stored or neither is.
         await PublishEventAsync(new PaymentCompletedIntegrationEvent(
             payment.Id,
             payment.AccountId,
@@ -382,7 +411,14 @@ public sealed class PaymentOrchestrator
             payment.FeeAmount.Amount,
             payment.TotalAmount.Amount,
             DateTimeOffset.UtcNow));
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment completion was not persisted; the staged completion event is rolled back. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment completion could not be persisted.";
+        }
 
         return null;
     }
@@ -393,7 +429,12 @@ public sealed class PaymentOrchestrator
         CancellationToken cancellationToken)
     {
         payment.TransitionTo(PaymentStatus.Rejected, reason);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment rejection was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+        }
 
         return reason;
     }
@@ -407,18 +448,25 @@ public sealed class PaymentOrchestrator
         // to Refunded. ReleaseHoldAsync is a Payments->Accounts port; Accounts owns
         // the ledger implementation. The port is idempotent by contract.
         payment.TransitionTo(PaymentStatus.Failed, reason);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment failure was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment state could not be persisted.";
+        }
 
-        WalletResult release;
+        // Release the hold. A release failure is an Accounts-owned follow-up
+        // and must not mask the already-confirmed payment failure, so it is
+        // caught here. Event staging is different: if it fails, the refund is
+        // not persisted and the exception propagates.
+        WalletResult? release = null;
         try
         {
             release = await _walletOperations.ReleaseHoldAsync(payment.Id);
         }
         catch (Exception ex)
         {
-            // Do not mask the confirmed payment failure. Refund/release is an
-            // Accounts-owned follow-up; leave payment as Failed so reconciliation
-            // or a refund workflow can complete it.
             _logger.LogError(
                 ex,
                 "Hold release after confirmed failure threw. PaymentId={PaymentId}",
@@ -427,25 +475,66 @@ public sealed class PaymentOrchestrator
             return reason;
         }
 
-        if (!release.Succeeded)
+        if (release is not null && release.Succeeded)
+        {
+            payment.TransitionTo(PaymentStatus.Refunded);
+
+            // Stage the integration event before the save so the payment state
+            // and its outbox message are persisted in one transaction. A failure
+            // here propagates; the refund is not reported as persisted.
+            await PublishEventAsync(new PaymentRefundedIntegrationEvent(
+                payment.Id,
+                payment.AccountId,
+                GetReference(payment),
+                payment.TotalAmount.Amount,
+                payment.FailureReason ?? "The payment could not be completed.",
+                DateTimeOffset.UtcNow));
+
+            if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+            {
+                _logger.LogWarning(
+                    "Payment refund was not persisted; the staged refund event is rolled back. PaymentId={PaymentId}",
+                    payment.Id);
+            }
+        }
+        else if (release is not null)
         {
             _logger.LogWarning(
                 "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
                 payment.Id,
                 release.Failure);
             await PublishFailedEventAsync(payment);
-            return reason;
         }
 
-        payment.TransitionTo(PaymentStatus.Refunded);
-        await PublishEventAsync(new PaymentRefundedIntegrationEvent(
+        return reason;
+    }
+
+    private async Task<string?> MarkUnknownAsync(
+        Payment payment,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        // The outcome is uncertain, so the hold must stay until re-query or
+        // reconciliation resolves it.
+        // Do not store a failure reason for uncertain outcomes.
+        payment.TransitionTo(PaymentStatus.Unknown);
+
+        // Stage the integration event before the save so the payment state and
+        // its outbox message are persisted in one transaction.
+        await PublishEventAsync(new PaymentProcessingIntegrationEvent(
             payment.Id,
             payment.AccountId,
             GetReference(payment),
-            payment.TotalAmount.Amount,
-            payment.FailureReason ?? "The payment could not be completed.",
+            payment.Amount.Amount,
             DateTimeOffset.UtcNow));
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Unknown payment outcome was not persisted; the staged processing event is rolled back. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment outcome could not be persisted.";
+        }
 
         return reason;
     }
@@ -458,26 +547,6 @@ public sealed class PaymentOrchestrator
             payment.TotalAmount.Amount,
             payment.FailureReason ?? "The payment could not be completed.",
             DateTimeOffset.UtcNow));
-
-    private async Task<string?> MarkUnknownAsync(
-        Payment payment,
-        string reason,
-        CancellationToken cancellationToken)
-    {
-        // The outcome is uncertain, so the hold must stay until re-query or
-        // reconciliation resolves it.
-        // Do not store a failure reason for uncertain outcomes.
-        payment.TransitionTo(PaymentStatus.Unknown);
-        await PublishEventAsync(new PaymentProcessingIntegrationEvent(
-            payment.Id,
-            payment.AccountId,
-            GetReference(payment),
-            payment.Amount.Amount,
-            DateTimeOffset.UtcNow));
-        await _paymentStore.SaveAsync(payment, cancellationToken);
-
-        return reason;
-    }
 
     private async Task PublishEventAsync<TEvent>(TEvent domainEvent)
         where TEvent : class
@@ -498,8 +567,9 @@ public sealed class PaymentOrchestrator
         {
             _logger.LogError(
                 ex,
-                "Payment event could not be staged for the outbox; the payment state will still be saved. EventType={EventType}",
+                "Payment event could not be staged for the outbox; the payment state will not be saved. EventType={EventType}",
                 typeof(TEvent).Name);
+            throw;
         }
     }
 
@@ -509,6 +579,7 @@ public sealed class PaymentOrchestrator
     private async Task<ServiceCheck> CheckServiceAsync(
         Guid billerServiceId,
         Money amount,
+        IReadOnlyDictionary<string, string>? fields,
         CancellationToken cancellationToken)
     {
         var service = await _catalog.FindServiceAsync(
@@ -531,6 +602,20 @@ public sealed class PaymentOrchestrator
         {
             return ServiceCheck.Refused(
                 $"the amount is above the {service.MaxAmount.Amount:0.00} EGP maximum of the service.");
+        }
+
+        if (service.RequiredFields is { Count: > 0 } requiredFields)
+        {
+            foreach (BillerRequiredField field in requiredFields)
+            {
+                if (fields is null ||
+                    !fields.TryGetValue(field.Name, out string? value) ||
+                    string.IsNullOrWhiteSpace(value))
+                {
+                    return ServiceCheck.Refused(
+                        $"the required field '{field.Name}' is missing.");
+                }
+            }
         }
 
         return ServiceCheck.Allowed(service);

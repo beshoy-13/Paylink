@@ -16,7 +16,7 @@ public sealed class FraudStatusApiTests : IAsyncLifetime
 {
     private const string Url = "/api/v1/accounts/a0000000-0000-0000-0000-000000000001/fraud-status";
     [Obsolete]
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:17").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
 
