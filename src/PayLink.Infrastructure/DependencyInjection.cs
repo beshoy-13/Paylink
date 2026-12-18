@@ -44,7 +44,7 @@ public static class DependencyInjection
         services.AddScoped<EfPaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<EfPaymentStore>());
         services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
-       
+
         services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
         services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddSingleton<PaymentLimitOptions>(provider =>
