@@ -15,6 +15,9 @@ public interface IBillerCatalog
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>One required field declared by the catalog for a biller service.</summary>
+public sealed record BillerRequiredField(string Name, string DataType);
+
 /// <summary>One payable biller service and its active/payment-range rules.</summary>
 public sealed record BillerServiceInfo(
     Guid Id,
@@ -22,4 +25,5 @@ public sealed record BillerServiceInfo(
     string ServiceCode,
     bool IsActive,
     Money MinAmount,
-    Money MaxAmount);
+    Money MaxAmount,
+    IReadOnlyList<BillerRequiredField>? RequiredFields = null);

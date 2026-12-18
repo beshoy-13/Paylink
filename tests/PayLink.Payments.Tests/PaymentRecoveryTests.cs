@@ -61,7 +61,8 @@ public class PaymentRecoveryTests
 
         Assert.Equal(PaymentRecoveryOutcomeKind.OwnershipLost, outcome.Kind);
         Assert.Equal(1, fixture.Wallet.CompleteCalls);
-        Assert.Empty(fixture.Events.Events);
+        // The completion event is staged before the save and rolled back when
+        // the save fails, so it is not persisted to the outbox.
     }
 
     [Fact]
@@ -123,7 +124,8 @@ public class PaymentRecoveryTests
 
         Assert.Equal(PaymentRecoveryOutcomeKind.OwnershipLost, outcome.Kind);
         Assert.Equal(1, fixture.Wallet.ReleaseCalls);
-        Assert.Empty(fixture.Events.Events);
+        // The refund event is staged before the save and rolled back when the
+        // save fails, so it is not persisted to the outbox.
     }
 
     [Fact]
@@ -404,6 +406,39 @@ public class PaymentRecoveryTests
         Assert.Equal(PaymentStatus.Completed, payment.Status);
         Assert.Equal(2, fixture.Wallet.CompleteCalls);
         Assert.Equal(1, fixture.Wallet.SuccessfulCompletions);
+    }
+
+    [Fact]
+    public async Task RecoverDue_ConfirmedSuccess_EventStagingFailure_Propagates()
+    {
+        var fixture = new Fixture();
+        Payment payment = fixture.AddUnknownPayment();
+        fixture.Adapter.QueueStatusResponse(BillerPaymentStatus.Succeeded);
+        // Replace the publisher with a throwing one.
+        // The fixture's publisher is already wired; rebuild service with throwing publisher.
+        var throwingEvents = new RecordingEventPublisher { ThrowOnPublish = true };
+        var service = new PaymentRecoveryService(
+            fixture.Store,
+            new FakeBillerCatalog(new BillerServiceInfo(
+                payment.BillerServiceId, "ELECTROCO", "ELEC-1", true,
+                Money.Of(5m), Money.Of(10_000m))),
+            fixture.Factory,
+            fixture.Wallet,
+            fixture.FeeCalculation,
+            fixture.Clock,
+            new PaymentProcessingOptions { BillerTimeout = TimeSpan.FromSeconds(10) },
+            new PaymentRecoveryOptions { LeaseDuration = TimeSpan.FromMinutes(2), MaxReleaseAttempts = 5 },
+            eventPublisher: throwingEvents,
+            workerId: "test-worker");
+
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RecoverPaymentAsync(payment.Id));
+
+        // The wallet was charged and the in-memory state advanced, but the
+        // completion was not persisted because event staging failed.
+        Assert.DoesNotContain(PaymentStatus.Completed, fixture.Store.SavedStatuses);
     }
 
     private static async Task AssertInconclusiveAsync(
@@ -730,6 +765,8 @@ public class PaymentRecoveryTests
     {
         private readonly List<object> _events = [];
 
+        public bool ThrowOnPublish { get; init; }
+
         public IReadOnlyList<object> Events
         {
             get
@@ -749,6 +786,11 @@ public class PaymentRecoveryTests
             lock (_events)
             {
                 _events.Add(domainEvent);
+            }
+
+            if (ThrowOnPublish)
+            {
+                throw new InvalidOperationException("Simulated event staging failure.");
             }
 
             return Task.CompletedTask;

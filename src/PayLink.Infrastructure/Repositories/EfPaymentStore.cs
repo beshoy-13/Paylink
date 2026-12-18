@@ -6,7 +6,7 @@ using PayLink.Payments;
 namespace PayLink.Infrastructure.Repositories;
 
 /// <summary>Database adapter for <see cref="IPaymentStore"/> and <see cref="IPaymentRecoveryStore"/>.</summary>
-public sealed class EfPaymentStore : IPaymentStore, IPaymentRecoveryStore
+public sealed class EfPaymentStore : IPaymentStore, IPaymentRecoveryStore, IPaymentQuery
 {
     private readonly PayLinkDbContext _db;
 
@@ -16,7 +16,7 @@ public sealed class EfPaymentStore : IPaymentStore, IPaymentRecoveryStore
         _db = db;
     }
 
-    public async Task SaveAsync(
+    public async Task<bool> SaveAsync(
         Payment payment,
         CancellationToken cancellationToken = default)
     {
@@ -30,8 +30,25 @@ public sealed class EfPaymentStore : IPaymentStore, IPaymentRecoveryStore
             _db.Update(payment);
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrency/ownership conflict means this update did not happen.
+            _db.ChangeTracker.Clear();
+            return false;
+        }
     }
+
+    public async Task<Payment?> FindByIdAsync(
+        Guid paymentId,
+        CancellationToken cancellationToken = default) =>
+        await _db.Set<Payment>()
+            .AsNoTracking()
+            .SingleOrDefaultAsync(payment => payment.Id == paymentId, cancellationToken);
 
     public async Task<IReadOnlyList<Guid>> FindDueRecoveryIdsAsync(
         DateTimeOffset now,

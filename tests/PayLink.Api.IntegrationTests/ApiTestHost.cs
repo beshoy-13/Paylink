@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -15,6 +16,12 @@ internal static class ApiTestHost
 {
     private const string TestAuthenticationScheme = "IntegrationTest";
 
+    public static WebApplicationFactory<Program> CreateFactory(
+        bool authenticate = false,
+        string? role = null,
+        Guid? accountId = null,
+        Action<IServiceCollection>? configureServices = null,
+        IDictionary<string, string?>? configuration = null) =>
     public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null,
             Action<IServiceCollection>? configure = null) =>
             new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -23,9 +30,19 @@ internal static class ApiTestHost
         string? role = null,
         Action<IServiceCollection>? configureServices = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            if (configuration is not null)
+            {
+                foreach (KeyValuePair<string, string?> setting in configuration)
+                {
+                    builder.UseSetting(setting.Key, setting.Value);
+                }
+            }
+
             builder.ConfigureTestServices(services =>
             {
                 services.AddLogging(logging => logging.ClearProviders());
+                configureServices?.Invoke(services);
 
                 //swap services without touching existing tests
                 configure?.Invoke(services);
@@ -41,8 +58,14 @@ internal static class ApiTestHost
                         })
                         .AddScheme<IntegrationTestAuthenticationOptions, IntegrationTestAuthenticationHandler>(
                             TestAuthenticationScheme,
-                            options => options.Role = role);
+                            options =>
+                            {
+                                options.Role = role;
+                                options.AccountId = accountId;
+                            });
                 }
+            });
+        });
 
                 configureServices?.Invoke(services);
             }));
@@ -51,6 +74,8 @@ internal static class ApiTestHost
 internal sealed class IntegrationTestAuthenticationOptions : AuthenticationSchemeOptions
 {
     public string? Role { get; set; }
+
+    public Guid? AccountId { get; set; }
 }
 
 internal sealed class IntegrationTestAuthenticationHandler(
@@ -61,7 +86,8 @@ internal sealed class IntegrationTestAuthenticationHandler(
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        List<Claim> claims = [new(ClaimTypes.NameIdentifier, "integration-test-user")];
+        string nameIdentifier = Options.AccountId?.ToString() ?? "integration-test-user";
+        List<Claim> claims = [new(ClaimTypes.NameIdentifier, nameIdentifier)];
         if (Options.Role is not null)
         {
             claims.Add(new Claim(ClaimTypes.Role, Options.Role));
