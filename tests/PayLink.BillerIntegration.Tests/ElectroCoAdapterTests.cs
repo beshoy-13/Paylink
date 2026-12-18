@@ -120,13 +120,75 @@ public class ElectroCoAdapterTests
     }
 
     [Fact]
-    public async Task GetStatusAsync_BillerSaysNoSuchPayment_ReturnsRefused()
+    public async Task GetStatusAsync_BillerRefuses_ReturnsRefused()
+    {
+        (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(
+            """{"paymentReference":"PAY-1","status":"refused","billerReference":null,"reason":"Biller refused"}"""));
+
+        BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
+
+        Assert.Equal(BillerPaymentStatus.Refused, result.Status);
+        Assert.Equal("Biller refused", result.Reason);
+    }
+
+    [Theory]
+    [InlineData("accepted")]
+    [InlineData("processing")]
+    [InlineData("pending")]
+    public async Task GetStatusAsync_BillerStillProcessing_ReturnsAccepted(string status)
+    {
+        (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(
+            $$"""{"paymentReference":"PAY-1","status":"{{status}}","billerReference":null,"reason":"Still processing"}"""));
+
+        BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
+
+        Assert.Equal(BillerPaymentStatus.Accepted, result.Status);
+    }
+
+    [Theory]
+    [InlineData("unexpected")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task GetStatusAsync_UnknownOrMissingStatus_ReturnsUnknown(string? status)
+    {
+        string body = status is null
+            ? """{"paymentReference":"PAY-1","status":null,"billerReference":null,"reason":null}"""
+            : $$"""{"paymentReference":"PAY-1","status":"{{status}}","billerReference":null,"reason":null}""";
+        (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(body));
+
+        BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
+
+        Assert.Equal(BillerPaymentStatus.Unknown, result.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_MalformedJson_ReturnsUnknownNotRefused()
+    {
+        (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json("not-json"));
+
+        BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
+
+        Assert.Equal(BillerPaymentStatus.Unknown, result.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_Timeout_ReturnsUnknownNotRefused()
+    {
+        (ElectroCoAdapter adapter, _) = CreateAdapter(() => throw new TaskCanceledException());
+
+        BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
+
+        Assert.Equal(BillerPaymentStatus.Unknown, result.Status);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_BillerSaysNoSuchPayment_ReturnsNotFound()
     {
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(NotFoundBody, HttpStatusCode.NotFound));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
 
-        Assert.Equal(BillerPaymentStatus.Refused, result.Status);
+        Assert.Equal(BillerPaymentStatus.NotFound, result.Status);
         Assert.Equal("Payment not found", result.Reason);
     }
 

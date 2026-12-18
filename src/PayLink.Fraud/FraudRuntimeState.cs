@@ -4,29 +4,71 @@ namespace PayLink.Fraud;
 
 public sealed class FraudRuntimeState
 {
-    private readonly ConcurrentDictionary<Guid, ConcurrentQueue<DateTimeOffset>> _attempts = new();
-    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _blockedUntil = new();
+    private readonly ConcurrentDictionary<Guid, AccountVelocity> _accounts = new();
 
-    public IReadOnlyList<DateTimeOffset> GetAttempts(Guid accountId) =>
-        _attempts.TryGetValue(accountId, out var queue)
-            ? queue.ToArray()
-            : Array.Empty<DateTimeOffset>();
+    public bool IsBlocked(Guid accountId, DateTimeOffset now) =>
+        _accounts.TryGetValue(accountId, out var a) && a.IsBlocked(now);
 
-    public void RecordAttempt(Guid accountId, DateTimeOffset requestedAt)
+    /// <summary>Records one attempt. Returns true if the account is (now) blocked.</summary>
+    public bool RegisterAttempt(
+        Guid accountId, DateTimeOffset now, TimeSpan window,
+        int maxAttempts, TimeSpan blockFor) =>
+        _accounts.GetOrAdd(accountId, _ => new AccountVelocity())
+                 .RegisterAttempt(now, window, maxAttempts, blockFor);
+
+    // outer class
+    public bool IsSeeded(Guid accountId) =>
+        _accounts.TryGetValue(accountId, out var a) && a.IsSeeded;
+
+    public void SeedIfNew(Guid accountId, IEnumerable<DateTimeOffset> attempts) =>
+        _accounts.GetOrAdd(accountId, _ => new AccountVelocity()).SeedIfNew(attempts);
+
+    private sealed class AccountVelocity
     {
-        var queue = _attempts.GetOrAdd(accountId, _ => new ConcurrentQueue<DateTimeOffset>());
-        queue.Enqueue(requestedAt);
-    }
+        private readonly object _gate = new();
+        private readonly Queue<DateTimeOffset> _attempts = new();
+        private DateTimeOffset _blockedUntil = DateTimeOffset.MinValue;
+        private bool _seeded;
+        public bool IsSeeded
+        {
+            get { lock (_gate) return _seeded; }
+        }
 
-    public DateTimeOffset? GetBlock(Guid accountId) =>
-        _blockedUntil.TryGetValue(accountId, out var until) ? until : null;
+        public bool IsBlocked(DateTimeOffset now)
+        {
+            lock (_gate) return _blockedUntil > now;
+        }
 
-    public void SetBlock(Guid accountId, DateTimeOffset until) =>
-        _blockedUntil[accountId] = until;
+        public bool RegisterAttempt(
+            DateTimeOffset now, TimeSpan window, int maxAttempts, TimeSpan blockFor)
+        {
+            lock (_gate)
+            {
+                if (_blockedUntil > now)
+                    return true; // re-check inside the lock: closes the race
 
-    public void ClearExpiredBlock(Guid accountId, DateTimeOffset now)
-    {
-        if (_blockedUntil.TryGetValue(accountId, out var until) && now >= until)
-            _blockedUntil.TryRemove(accountId, out _);
+                while (_attempts.Count > 0 && now - _attempts.Peek() >= window)
+                    _attempts.Dequeue();
+
+                _attempts.Enqueue(now);
+                if (_attempts.Count <= maxAttempts)
+                    return false;
+
+                _blockedUntil = now + blockFor;
+                _attempts.Clear();
+                return true;
+            }
+        }
+
+        public void SeedIfNew(IEnumerable<DateTimeOffset> attempts)
+        {
+            lock (_gate)
+            {
+                if (_seeded) return;
+                foreach (DateTimeOffset a in attempts.OrderBy(a => a))
+                    _attempts.Enqueue(a);
+                _seeded = true;
+            }
+        }
     }
 }
