@@ -18,6 +18,16 @@ public class PayLinkDbContext : DbContext
     {
     }
 
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        // The Payment entity maps a uint property to PostgreSQL's hidden xmin
+        // system column. EF Core therefore sees a model difference against the
+        // migrations, but no schema change is required because xmin already
+        // exists on every table.
+        optionsBuilder.ConfigureWarnings(warnings =>
+            warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

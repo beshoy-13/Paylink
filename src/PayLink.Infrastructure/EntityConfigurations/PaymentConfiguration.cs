@@ -15,6 +15,14 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 
         builder.Property(p => p.AgentAccountId);
 
+        // PostgreSQL xmin is a hidden system column that changes on every
+        // update. Mapping a uint property to it gives optimistic concurrency
+        // without adding a real column or a migration.
+        builder.Property(p => p.Version)
+               .HasColumnName("xmin")
+               .HasColumnType("xid")
+               .IsRowVersion();
+
         builder.Property(p => p.BillerServiceId)
                .IsRequired();
 
