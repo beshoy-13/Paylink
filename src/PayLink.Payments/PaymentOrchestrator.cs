@@ -468,7 +468,29 @@ public sealed class PaymentOrchestrator
             _logger.LogWarning(
                 "Payment refund was not persisted; the staged refund event is rolled back. PaymentId={PaymentId}",
                 payment.Id);
+            await PublishFailedEventAsync(payment);
+            return reason;
         }
+
+        if (!release.Succeeded)
+        {
+            _logger.LogWarning(
+                "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
+                payment.Id,
+                release.Failure);
+            await PublishFailedEventAsync(payment);
+            return reason;
+        }
+
+        payment.TransitionTo(PaymentStatus.Refunded);
+        await PublishEventAsync(new PaymentRefundedIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.TotalAmount.Amount,
+            payment.FailureReason ?? "The payment could not be completed.",
+            DateTimeOffset.UtcNow));
+        await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return reason;
     }
