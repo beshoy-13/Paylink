@@ -20,6 +20,7 @@ public sealed class PaymentProcessingConsumer(PaymentNotificationHandler handler
             context.CancellationToken);
 }
 
+
 public sealed class PaymentCompletedConsumer(PaymentNotificationHandler handler) :
     IConsumer<PaymentCompletedIntegrationEvent>
 {
@@ -46,6 +47,21 @@ public sealed class PaymentRefundedConsumer(PaymentNotificationHandler handler) 
                 context.Message.AccountId,
                 context.Message.Reference,
                 Money.Of(context.Message.RefundedAmount),
+                context.Message.Reason,
+                context.Message.OccurredAt),
+            context.CancellationToken);
+}
+
+public sealed class PaymentFailedConsumer(PaymentNotificationHandler handler) :
+    IConsumer<PaymentFailedIntegrationEvent>
+{
+    public Task Consume(ConsumeContext<PaymentFailedIntegrationEvent> context) =>
+        handler.HandleAsync(
+            new PaymentFailed(
+                context.Message.PaymentId,
+                context.Message.AccountId,
+                context.Message.Reference,
+                Money.Of(context.Message.Amount),
                 context.Message.Reason,
                 context.Message.OccurredAt),
             context.CancellationToken);

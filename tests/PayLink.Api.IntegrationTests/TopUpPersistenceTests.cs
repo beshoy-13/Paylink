@@ -25,12 +25,13 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
-        _factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin", configure: services =>
-        {
-            var old = services.Single(s => s.ServiceType == typeof(DbContextOptions<PayLinkDbContext>));
-            services.Remove(old);
-            services.AddDbContext<PayLinkDbContext>(o => o.UseNpgsql(_db.GetConnectionString()));
-        });
+        _factory = ApiTestHost.CreateFactory(
+            authenticate: true,
+            role: "Admin",
+            configuration: new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:PayLink"] = _db.GetConnectionString()
+            });
 
         using (var scope = _factory.Services.CreateScope())
         {

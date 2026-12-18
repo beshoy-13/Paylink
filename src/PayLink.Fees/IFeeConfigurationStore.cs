@@ -11,5 +11,6 @@ public interface IFeeConfigurationStore
     Task<FeeConfigurationUpdateResult> UpdateFixedFeeAsync(
         Guid billerServiceId,
         decimal fee,
+        Guid? actorAccountId = null,
         CancellationToken cancellationToken = default);
 }

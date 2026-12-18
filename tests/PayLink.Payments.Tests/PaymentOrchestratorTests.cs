@@ -304,6 +304,24 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
+    public async Task PayAsync_BillerRefusesAndHoldReleaseFails_PublishesPaymentFailedEvent()
+    {
+        var fixture = new Fixture(
+            BillerPaymentStatus.Refused,
+            releaseResult: WalletResult.Failed(WalletFailure.HoldNotFound));
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Failed, outcome.Kind);
+        Assert.Equal(PaymentStatus.Failed, outcome.Status);
+        var failedEvent = Assert.IsType<PaymentFailedIntegrationEvent>(
+            Assert.Single(RecordedEvents(fixture).Events));
+        Assert.Equal(outcome.PaymentId, failedEvent.PaymentId);
+        Assert.Equal(TotalAmount.Amount, failedEvent.Amount);
+        Assert.Equal("biller refused", failedEvent.Reason);
+    }
+
+    [Fact]
     public async Task PayAsync_BillerTakesTooLong_MarksUnknownAndKeepsTheHold()
     {
         var fixture = new Fixture(
@@ -823,6 +841,7 @@ public class PaymentOrchestratorTests
             bool blockHold = false,
             bool hasFeeRule = true,
             WalletResult? completionResult = null,
+            WalletResult? releaseResult = null,
             Exception? adapterFactoryException = null,
             IEventPublisher? eventPublisher = null,
             Action<InMemoryPaymentStore>? configureStore = null)
@@ -838,7 +857,8 @@ public class PaymentOrchestratorTests
             Wallet = new FakeWalletOperations(
                 holdResult ?? WalletResult.Success(),
                 completionResult ?? WalletResult.Success(),
-                blockHold);
+                blockHold,
+                releaseResult ?? WalletResult.Success());
             Adapter = new FakeBillerAdapter(
                 billerStatus,
                 billerDelay,
@@ -1041,6 +1061,7 @@ public class PaymentOrchestratorTests
     {
         private readonly WalletResult _holdResult;
         private readonly WalletResult _completionResult;
+        private readonly WalletResult _releaseResult;
         private readonly bool _blockHold;
         private readonly TaskCompletionSource _holdEntered =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1058,11 +1079,13 @@ public class PaymentOrchestratorTests
         public FakeWalletOperations(
             WalletResult holdResult,
             WalletResult completionResult,
-            bool blockHold)
+            bool blockHold,
+            WalletResult releaseResult)
         {
             _holdResult = holdResult;
             _completionResult = completionResult;
             _blockHold = blockHold;
+            _releaseResult = releaseResult;
         }
 
         public Task HoldEntered => _holdEntered.Task;
@@ -1124,7 +1147,7 @@ public class PaymentOrchestratorTests
         public Task<WalletResult> ReleaseHoldAsync(Guid paymentId)
         {
             Interlocked.Increment(ref _releases);
-            return Task.FromResult(WalletResult.Success());
+            return Task.FromResult(_releaseResult);
         }
 
         public Task<WalletResult> CompleteHoldAsync(

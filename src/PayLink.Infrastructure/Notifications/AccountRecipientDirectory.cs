@@ -6,17 +6,24 @@ using PayLink.Notifications;
 
 namespace PayLink.Infrastructure.Notifications;
 
-public sealed class AccountRecipientDirectory(PayLinkDbContext db) : IRecipientDirectory
+public sealed class AccountRecipientDirectory(
+    PayLinkDbContext db,
+    NotificationOptions options) : IRecipientDirectory
 {
-    public Task<RecipientContact?> FindAsync(
+    public async Task<RecipientContact?> FindAsync(
         Guid accountId,
-        CancellationToken cancellationToken = default) =>
-        db.Set<Account>()
+        CancellationToken cancellationToken = default)
+    {
+        var account = await db.Set<Account>()
             .AsNoTracking()
             .Where(account => account.Id == accountId)
-            .Select(account => new RecipientContact(
-                account.PhoneNumber,
-                PushToken: null,
-                account.Email))
             .SingleOrDefaultAsync(cancellationToken);
+
+        return account is null
+            ? null
+            : new RecipientContact(
+                account.PhoneNumber,
+                options.SimulatePushTokens ? $"device-{account.Id}" : null,
+                account.Email);
+    }
 }

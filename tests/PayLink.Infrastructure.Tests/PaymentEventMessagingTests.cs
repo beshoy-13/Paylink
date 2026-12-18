@@ -32,10 +32,12 @@ public sealed class PaymentEventMessagingTests
         await publisher.PublishAsync(ProcessingEvent());
         await publisher.PublishAsync(CompletedEvent());
         await publisher.PublishAsync(RefundedEvent());
+        await publisher.PublishAsync(FailedEvent());
 
         Assert.True(await harness.Published.Any<PaymentProcessingIntegrationEvent>());
         Assert.True(await harness.Published.Any<PaymentCompletedIntegrationEvent>());
         Assert.True(await harness.Published.Any<PaymentRefundedIntegrationEvent>());
+        Assert.True(await harness.Published.Any<PaymentFailedIntegrationEvent>());
     }
 
     [Fact]
@@ -72,7 +74,7 @@ public sealed class PaymentEventMessagingTests
             [
                 NotificationTemplate.PaymentProcessing,
                 NotificationTemplate.PaymentCompleted,
-                NotificationTemplate.PaymentFailed
+                NotificationTemplate.PaymentRefunded,
             ],
             notifications.Select(notification => notification.Template).Distinct().Order().ToArray());
         Assert.Equal(3, sms.Sent.Count);
@@ -97,6 +99,42 @@ public sealed class PaymentEventMessagingTests
             await harness.Published.Any<Fault<PaymentProcessingIntegrationEvent>>());
     }
 
+    [Fact]
+    public async Task ConsumerDispatchesFailureWhenHoldReleaseIsPending()
+    {
+        var repository = new InMemoryNotificationRepository();
+        var sms = new SimulatedNotificationSender(NotificationChannel.Sms);
+        var push = new SimulatedNotificationSender(NotificationChannel.Push);
+        var dispatch = new NotificationService(
+            repository,
+            new TestRecipientDirectory(
+                AccountId,
+                new RecipientContact("+201000000000", "push-token")),
+            [sms, push],
+            TimeProvider.System,
+            new NotificationOptions());
+
+        var services = CreateHarnessServices(dispatch);
+        await using var provider = services.BuildServiceProvider(true);
+        var harness = provider.GetTestHarness();
+        await harness.Start();
+
+        await harness.Bus.Publish(FailedEvent());
+
+        Assert.True(await harness.Consumed.Any<PaymentFailedIntegrationEvent>());
+        var notifications = await repository.GetByPaymentAsync(PaymentId);
+        Assert.Equal(2, notifications.Count);
+        Assert.All(notifications, notification =>
+        {
+            Assert.Equal(NotificationTemplate.PaymentFailed, notification.Template);
+            Assert.Contains("biller refused", notification.Message);
+            Assert.Contains("hold release is not confirmed", notification.Message);
+            Assert.Contains("funds may still be held", notification.Message);
+        });
+        Assert.Single(sms.Sent);
+        Assert.Single(push.Sent);
+    }
+
     private static ServiceCollection CreateHarnessServices(INotificationDispatch dispatch)
     {
         var services = new ServiceCollection();
@@ -107,6 +145,7 @@ public sealed class PaymentEventMessagingTests
             bus.AddConsumer<PaymentProcessingConsumer>();
             bus.AddConsumer<PaymentCompletedConsumer>();
             bus.AddConsumer<PaymentRefundedConsumer>();
+            bus.AddConsumer<PaymentFailedConsumer>();
             bus.AddConfigureEndpointsCallback((_, _, endpoint) =>
                 endpoint.UseMessageRetry(retry => retry.Immediate(2)));
             bus.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
@@ -121,6 +160,9 @@ public sealed class PaymentEventMessagingTests
         new(PaymentId, AccountId, "PL-1001", 350m, 2.5m, 352.5m, DateTimeOffset.UtcNow);
 
     private static PaymentRefundedIntegrationEvent RefundedEvent() =>
+        new(PaymentId, AccountId, "PL-1001", 352.5m, "biller refused", DateTimeOffset.UtcNow);
+
+    private static PaymentFailedIntegrationEvent FailedEvent() =>
         new(PaymentId, AccountId, "PL-1001", 352.5m, "biller refused", DateTimeOffset.UtcNow);
 
     private sealed class TestRecipientDirectory(Guid accountId, RecipientContact contact) : IRecipientDirectory

@@ -29,3 +29,12 @@ public sealed record PaymentRefunded(
     Money RefundedAmount,
     string Reason,
     DateTimeOffset OccurredAt);
+
+// The payment failed but its hold could not yet be released.
+public sealed record PaymentFailed(
+    Guid PaymentId,
+    Guid AccountId,
+    string Reference,
+    Money Amount,
+    string Reason,
+    DateTimeOffset OccurredAt);

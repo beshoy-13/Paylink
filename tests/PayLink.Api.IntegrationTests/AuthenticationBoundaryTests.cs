@@ -27,7 +27,8 @@ public sealed class AuthenticationBoundaryTests
     [Fact]
     public async Task FeeUpdate_NegativeFee_ReturnsBadRequest()
     {
-        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin");
+        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin")
+            .WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:PayLink", string.Empty));
         using var client = factory.CreateClient();
         using var content = new StringContent("{\"fee\":-1.00}", Encoding.UTF8, "application/json");
         using var request = new HttpRequestMessage(

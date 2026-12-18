@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PayLink.Infrastructure\PayLink.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\PayLink.Reconciliation\PayLink.Reconciliation.csproj" />
   </ItemGroup>
 
 </Project>
