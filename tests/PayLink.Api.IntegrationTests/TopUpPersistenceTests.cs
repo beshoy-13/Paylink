@@ -19,6 +19,7 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
 
+    [Obsolete]
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
@@ -33,6 +34,7 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
         _client = _factory.CreateClient();
     }
 
+    [Obsolete]
     public async Task DisposeAsync()
     {
         _client.Dispose();

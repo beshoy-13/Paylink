@@ -27,7 +27,7 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
         logger.LogError(exception, "Unhandled exception");
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         await context.Response.WriteAsJsonAsync(
-            new ProblemDetails { Status = 500, Title = "Unexpected error", Detail = exception.ToString() }, ct);
+            new ProblemDetails { Status = 500, Title = "Unexpected error" }, ct);
         return true;
     }
 }
