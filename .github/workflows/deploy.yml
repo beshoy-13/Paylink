@@ -9,14 +9,19 @@ jobs:
   deploy:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: production
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Deploy
+        env:
+          JWT_KEY: ${{ secrets.JWT_KEY }}
         run: ./scripts/deploy.sh
       - name: Roll back
         if: failure()
+        env:
+          JWT_KEY: ${{ secrets.JWT_KEY }}
         run: ./scripts/rollback.sh
       - name: Show container logs
         if: failure()
