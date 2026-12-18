@@ -16,7 +16,7 @@ These two modules differ from the payment core:
 
 Both consume outcomes ("a payment completed, failed or became Unknown") and neither needs to answer the customer synchronously.
 
-Under ADR-0002, outcomes are already published as in-process events (`PaymentProcessing`, `PaymentCompleted`, `PaymentRefunded`). Their weakness: if the process stops after the payment state is saved but before the handler runs, the notification is lost.
+Under ADR-0002, outcome facts are represented as module-local events and integration events. RabbitMQ and MassTransit consumers now exist for Notifications. Reconciliation does not yet consume those events or have a durable production payment/repository port.
 
 ## Options considered
 
@@ -28,7 +28,7 @@ Under ADR-0002, outcomes are already published as in-process events (`PaymentPro
 
 ### Option B: Message broker (RabbitMQ with MassTransit) in compose (chosen)
 
-Payments publishes the three events to a broker; Notifications and Reconciliation consume them from their own queues.
+Payments publishes payment outcome integration events to a broker; Notifications consumes them through its own consumers.
 
 - (+) Durable delivery and retry; a slow or failed consumer does not slow payments.
 - (+) Publishers do not change: the event contracts already exist in SharedKernel.
