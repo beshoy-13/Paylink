@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/mocks/" />
+  <Folder Name="/mocks/AquaCo/">
+    <Project Path="mocks/AquaCo/AquaCo.Mock.csproj" />
+  </Folder>
   <Folder Name="/mocks/ElectroCo/">
     <Project Path="mocks/ElectroCo/ElectroCo.Mock.csproj" />
   </Folder>
