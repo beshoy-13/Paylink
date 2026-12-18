@@ -1,0 +1,7 @@
+[35msrc/PayLink.Accounts/AccountsModule.cs[m[36m:[m[32m7[m[36m:[m    public static IServiceCollection [1;31mAddAccounts[mModule(
+[35msrc/PayLink.Accounts/AccountsModule.cs[m[36m:[m[32m12[m[36m:[m        services.[1;31mAddScoped<IAccountService[m, AccountService>(); 
+[35msrc/PayLink.Api/Program.cs[m[36m:[m[32m41[m[36m:[mbuilder.Services.[1;31mAddAccounts[mModule(builder.Configuration);
+[35msrc/PayLink.Infrastructure/Migrations/20261211170211_AddAccountsAndWallet.Designer.cs[m[36m:[m[32m15[m[36m:[m    [Migration("20261211170211_[1;31mAddAccounts[mAndWallet")]
+[35msrc/PayLink.Infrastructure/Migrations/20261211170211_AddAccountsAndWallet.Designer.cs[m[36m:[m[32m16[m[36m:[m    partial class [1;31mAddAccounts[mAndWallet
+[35msrc/PayLink.Infrastructure/Migrations/20261211170211_AddAccountsAndWallet.cs[m[36m:[m[32m10[m[36m:[m    public partial class [1;31mAddAccounts[mAndWallet : Migration
+[35mtests/PayLink.Api.IntegrationTests/PaymentIntegrationFixture.cs[m[36m:[m[32m77[m[36m:[m        services.[1;31mAddAccounts[mModule(configuration);

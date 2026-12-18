@@ -16,12 +16,14 @@ public sealed class FraudRuntimeState
         _accounts.GetOrAdd(accountId, _ => new AccountVelocity())
                  .RegisterAttempt(now, window, maxAttempts, blockFor);
 
-    // outer class
     public bool IsSeeded(Guid accountId) =>
         _accounts.TryGetValue(accountId, out var a) && a.IsSeeded;
 
     public void SeedIfNew(Guid accountId, IEnumerable<DateTimeOffset> attempts) =>
         _accounts.GetOrAdd(accountId, _ => new AccountVelocity()).SeedIfNew(attempts);
+
+    public DateTimeOffset? GetBlockedUntil(Guid accountId, DateTimeOffset now) =>
+    _accounts.TryGetValue(accountId, out var a) ? a.BlockedUntil(now) : null;
 
     private sealed class AccountVelocity
     {
@@ -69,6 +71,11 @@ public sealed class FraudRuntimeState
                     _attempts.Enqueue(a);
                 _seeded = true;
             }
+        }
+
+        public DateTimeOffset? BlockedUntil(DateTimeOffset now)
+        {
+            lock (_gate) return _blockedUntil > now ? _blockedUntil : null;
         }
     }
 }

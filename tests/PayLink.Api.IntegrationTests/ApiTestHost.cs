@@ -15,11 +15,15 @@ internal static class ApiTestHost
 {
     private const string TestAuthenticationScheme = "IntegrationTest";
 
-    public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+    public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null,
+            Action<IServiceCollection>? configure = null) =>
+            new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
                 services.AddLogging(logging => logging.ClearProviders());
+
+                //swap services without touching existing tests
+                configure?.Invoke(services);
 
                 if (authenticate)
                 {
@@ -50,7 +54,7 @@ internal sealed class IntegrationTestAuthenticationHandler(
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        List<Claim> claims = [new(ClaimTypes.NameIdentifier, "integration-test-user")];
+        List<Claim> claims = [new(ClaimTypes.NameIdentifier, "b0000000-0000-0000-0000-000000000002")];
         if (Options.Role is not null)
         {
             claims.Add(new Claim(ClaimTypes.Role, Options.Role));

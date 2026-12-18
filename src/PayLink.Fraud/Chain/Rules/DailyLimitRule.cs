@@ -9,7 +9,7 @@ public sealed class DailyLimitRule(
     PaymentLimitOptions options,
     CairoDayCalculator cairoDay) : FraudRule
 {
-    private static bool CountsTowardLimit(PaymentStatus s) =>
+    internal static bool CountsTowardLimit(PaymentStatus s) =>
         s is PaymentStatus.Completed or PaymentStatus.FundsHeld
           or PaymentStatus.SentToBiller or PaymentStatus.Unknown;
 
