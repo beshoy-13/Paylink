@@ -65,4 +65,8 @@ internal sealed class Account
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Wallet? Wallet { get; private set; }
+
+    public void Verify() => VerificationLevel = VerificationLevel.Verified;
+    public void Block() => Status = AccountStatus.Blocked;
+    public void Unblock() => Status = AccountStatus.Active;
 }

@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Authentication;
 
 using PayLink.Accounts;
+using PayLink.Api.Common;
 using PayLink.Api.Infrastructure;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Billers;
 using PayLink.Payments;
+using PayLink.SharedKernel;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +19,8 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddFeesModule(builder.Configuration);
 builder.Services.AddBillerCatalog(builder.Configuration);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentActor, HttpCurrentActor>();
 
 const string temporaryAuthenticationScheme = "PayLinkFailClosed";
 
@@ -37,6 +41,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddAccountsModule(builder.Configuration);
 builder.Services.AddBillerIntegration(builder.Configuration);
+builder.Services.AddBillerCallbacks();
 
 var app = builder.Build();
 

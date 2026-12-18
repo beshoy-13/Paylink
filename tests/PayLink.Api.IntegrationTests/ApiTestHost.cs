@@ -1,3 +1,4 @@
+
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 
@@ -21,6 +22,7 @@ internal static class ApiTestHost
         string? role = null,
         Guid? accountId = null,
         Action<IServiceCollection>? configureServices = null,
+        Action<IServiceCollection>? configure = null,
         IDictionary<string, string?>? configuration = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -35,7 +37,9 @@ internal static class ApiTestHost
             builder.ConfigureTestServices(services =>
             {
                 services.AddLogging(logging => logging.ClearProviders());
+
                 configureServices?.Invoke(services);
+                configure?.Invoke(services);
 
                 if (authenticate)
                 {
@@ -74,7 +78,12 @@ internal sealed class IntegrationTestAuthenticationHandler(
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         string nameIdentifier = Options.AccountId?.ToString() ?? "integration-test-user";
-        List<Claim> claims = [new(ClaimTypes.NameIdentifier, nameIdentifier)];
+
+        List<Claim> claims =
+        [
+            new(ClaimTypes.NameIdentifier, nameIdentifier)
+        ];
+
         if (Options.Role is not null)
         {
             claims.Add(new Claim(ClaimTypes.Role, Options.Role));
@@ -83,6 +92,7 @@ internal sealed class IntegrationTestAuthenticationHandler(
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, Scheme.Name);
+
         return Task.FromResult(AuthenticateResult.Success(ticket));
     }
 }

@@ -8,7 +8,8 @@ public sealed class CairoDayCalculator
     {
         DateTimeOffset local = TimeZoneInfo.ConvertTime(nowUtc, _zone);
         var midnight = new DateTime(local.Year, local.Month, local.Day, 0, 0, 0, DateTimeKind.Unspecified);
-        return new DateTimeOffset(midnight, _zone.GetUtcOffset(midnight)).ToUniversalTime();
+        DateTime midnightUtc = TimeZoneInfo.ConvertTimeToUtc(midnight, _zone);
+        return new DateTimeOffset(midnightUtc, TimeSpan.Zero);
     }
 
     private static TimeZoneInfo Find()
