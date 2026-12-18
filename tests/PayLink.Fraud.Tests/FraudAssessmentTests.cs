@@ -303,6 +303,42 @@ public sealed class FraudAssessmentTests
         Assert.Equal(allowed, decision.Allowed);
     }
 
+    [Fact]
+    public async Task Velocity_CountsPersistedPayments_AfterRestart()
+    {
+        var (assessment, store, _) = CreateWithClock(T0);   // fresh FraudRuntimeState = "restarted"
+        for (var i = 0; i < 5; i++)
+            store.RecordPayment(new FraudPaymentActivity(
+                AccountId, Money.Of(100m), PaymentStatus.Failed, T0.AddSeconds(-10 - i)));
+
+        Assert.False(await Pay(assessment));    // this is the 6th in the window
+    }
+
+    [Fact]
+    public async Task Velocity_IgnoresPersistedPaymentsOlderThanWindow()
+    {
+        var (assessment, store, _) = CreateWithClock(T0);
+        for (var i = 0; i < 5; i++)
+            store.RecordPayment(new FraudPaymentActivity(
+                AccountId, Money.Of(100m), PaymentStatus.Failed, T0.AddSeconds(-61 - i)));
+
+        Assert.True(await Pay(assessment));
+    }
+
+    [Fact]
+    public async Task Velocity_PersistedPaymentsAreCountedOnlyOnce()
+    {
+        var (assessment, store, _) = CreateWithClock(T0);
+        for (var i = 0; i < 2; i++)
+            store.RecordPayment(new FraudPaymentActivity(
+                AccountId, Money.Of(100m), PaymentStatus.Completed, T0.AddSeconds(-5 - i)));
+
+        for (var i = 0; i < 3; i++)
+            Assert.True(await Pay(assessment));
+
+        Assert.False(await Pay(assessment));
+    }
+
 
     /*  --- Helpers ---  */
     private static (FraudAssessment Assessment, InMemoryFraudActivityStore Store) Create(

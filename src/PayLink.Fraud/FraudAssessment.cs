@@ -42,7 +42,7 @@ public sealed class FraudAssessment : IFraudAssessment
         var head = new TemporaryBlockRule(state);
         head.SetNext(new AccountStatusRule(store))
             .SetNext(new AmountLimitsRule(options))
-            .SetNext(new VelocityRule(state, options))
+            .SetNext(new VelocityRule(store, state, options))
             .SetNext(new DailyLimitRule(store, options, new CairoDayCalculator()));
         return head;
     }
