@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
+using PayLink.Fraud;
 using PayLink.Infrastructure.Events;
 using PayLink.Infrastructure.Fees;
 using PayLink.Infrastructure.Notifications;
@@ -16,6 +17,7 @@ using PayLink.Infrastructure.Persistence;
 using PayLink.Infrastructure.Repositories;
 using PayLink.Notifications;
 using PayLink.Payments;
+using PayLink.SharedKernel.Auditing;
 using PayLink.SharedKernel.Events;
 
 
@@ -27,6 +29,7 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.TryAddSingleton(TimeProvider.System);
         var connectionString =
             configuration.GetConnectionString("PayLink");
 
@@ -41,6 +44,25 @@ public static class DependencyInjection
         services.AddScoped<EfPaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<EfPaymentStore>());
         services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
+       
+        services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
+        services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
+        services.AddSingleton<PaymentLimitOptions>(provider =>
+        {
+            var section = configuration.GetSection("Limits");
+            return new PaymentLimitOptions
+            {
+                BasicDailyLimit = section.GetValue("BasicDailyLimit", 5_000m),
+                VerifiedDailyLimit = section.GetValue("VerifiedDailyLimit", 30_000m),
+                MinimumSinglePayment = section.GetValue("MinimumSinglePayment", 5m),
+                MaximumSinglePayment = section.GetValue("MaximumSinglePayment", 10_000m)
+            };
+        });
+        services.AddSingleton<FraudRuntimeState>();
+        services.AddScoped<IFraudAssessment, FraudAssessment>();
+        services.AddSingleton<IPaymentLimitConfigurationStore>(
+            provider => new PaymentLimitConfigurationStore(
+                provider.GetRequiredService<PaymentLimitOptions>()));
         services.AddScoped<IEventPublisher, MassTransitEventPublisher>();
         services.TryAddSingleton<IBillerAdapterFactory>(
             sp => new BillerAdapterFactory(sp.GetServices<IBillerAdapter>()));
@@ -125,6 +147,9 @@ public static class DependencyInjection
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<TimeZoneInfo>(),
                 sp.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>()));
+
+        // Audit Event
+        services.AddScoped<IAuditLogger, EfAuditLogger>();
 
 
         return services;

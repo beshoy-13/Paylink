@@ -32,6 +32,7 @@ public sealed class PaymentOrchestrator
     private readonly IBillerAdapterFactory _billerAdapters;
     private readonly IPaymentStore _paymentStore;
     private readonly PaymentProcessingOptions _options;
+    private readonly PaymentLimitOptions _limitOptions;
     private readonly ILogger<PaymentOrchestrator> _logger;
     private readonly IEventPublisher? _eventPublisher;
 
@@ -47,7 +48,8 @@ public sealed class PaymentOrchestrator
         IPaymentStore paymentStore,
         PaymentProcessingOptions? options = null,
         ILogger<PaymentOrchestrator>? logger = null,
-        IEventPublisher? eventPublisher = null)
+        IEventPublisher? eventPublisher = null,
+        PaymentLimitOptions? limitOptions = null)
     {
         ArgumentNullException.ThrowIfNull(idempotency);
         ArgumentNullException.ThrowIfNull(idempotencyStore);
@@ -70,6 +72,7 @@ public sealed class PaymentOrchestrator
         _billerAdapters = billerAdapters;
         _paymentStore = paymentStore;
         _options = options ?? new PaymentProcessingOptions();
+        _limitOptions = limitOptions ?? new PaymentLimitOptions();
         _logger = logger ?? NullLogger<PaymentOrchestrator>.Instance;
         _eventPublisher = eventPublisher;
     }
@@ -523,7 +526,7 @@ public sealed class PaymentOrchestrator
     private static PaymentOutcome Invalid(string reason) =>
         new(PaymentOutcomeKind.InvalidRequest, null, null, reason);
 
-    private static bool TryValidate(
+    private bool TryValidate(
         PaymentCommand command,
         out string? reason)
     {
@@ -537,6 +540,10 @@ public sealed class PaymentOrchestrator
                         ? "an idempotency key cannot exceed 255 characters."
                         : command.Amount <= Money.Zero
                             ? "the bill amount must be greater than zero."
+                            : command.Amount < Money.Of(_limitOptions.MinimumSinglePayment)
+                                ? $"the amount is below the {_limitOptions.MinimumSinglePayment:0.00} EGP minimum."
+                            : command.Amount > Money.Of(_limitOptions.MaximumSinglePayment)
+                                ? $"the amount is above the {_limitOptions.MaximumSinglePayment:0.00} EGP maximum."
                             : null;
 
         return reason is not null;

@@ -3,7 +3,6 @@ namespace PayLink.Fees;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 public static class FeesModule
 {
@@ -14,12 +13,6 @@ public static class FeesModule
         IConfigurationSection fees = configuration.GetSection("Fees");
 
         services.TryAddSingleton(TimeProvider.System);
-
-        // services.AddSingleton<IFeeStrategyResolver>(provider => new ConfiguredFeeStrategyResolver(
-        //     fees.GetSection("Services"),
-        //     provider.GetRequiredService<TimeProvider>(),
-        //     TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo"),
-        //     provider.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>()));
 
         services.AddSingleton<IFeeCalculation>(provider => new FeeCalculator(
             provider.GetRequiredService<IFeeStrategyResolver>(),

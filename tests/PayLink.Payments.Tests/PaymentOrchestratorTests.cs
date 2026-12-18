@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
@@ -69,20 +69,36 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
-    public async Task PayAsync_AgentPayment_UsesSharedSettlementCommission()
+    public async Task PayAsync_AgentSuccess_Credits40PercentCommissionOnCompletion()
     {
         var fixture = new Fixture();
-        Guid agentId = Guid.NewGuid();
+        var agentAccountId = Guid.NewGuid();
+        var command = fixture.Command with { AgentAccountId = agentAccountId };
 
-        var outcome = await fixture.Orchestrator.PayAsync(
-            fixture.Command with { AgentAccountId = agentId });
+        var outcome = await fixture.Orchestrator.PayAsync(command);
 
         Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
         var completion = Assert.Single(fixture.Wallet.Completions);
         Assert.Equal(BillAmount, completion.BillAmount);
         Assert.Equal(FeeAmount, completion.FeeAmount);
         Assert.Equal(Money.Of(1.00m), completion.Commission);
-        Assert.Equal(agentId, completion.AgentId);
+        Assert.Equal(agentAccountId, completion.AgentId);
+    }
+
+    [Fact]
+    public async Task PayAsync_AgentSuccessWithPromotionalZeroFee_CreditsNoCommission()
+    {
+        var fixture = new Fixture();
+        fixture.FeeCalculation.SetFee(Money.Zero);
+        var agentAccountId = Guid.NewGuid();
+        var command = fixture.Command with { AgentAccountId = agentAccountId };
+
+        var outcome = await fixture.Orchestrator.PayAsync(command);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        var completion = Assert.Single(fixture.Wallet.Completions);
+        Assert.Equal(Money.Zero, completion.Commission);
+        Assert.Equal(agentAccountId, completion.AgentId);
     }
 
     [Fact]
