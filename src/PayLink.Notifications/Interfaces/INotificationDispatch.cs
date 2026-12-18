@@ -23,6 +23,7 @@ public sealed record NotificationRequest(
 // FR-23: 3 retries. Ambiguity 23: interval configurable, default 1 minute.
 public sealed class NotificationOptions
 {
+    public bool SimulatePushTokens { get; init; } = true;
     public int MaxRetries { get; init; } = 3;
     public TimeSpan RetryInterval { get; init; } = TimeSpan.FromMinutes(1);
     public TimeSpan RetrySweepInterval { get; init; } = TimeSpan.FromSeconds(15);

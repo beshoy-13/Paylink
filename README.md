@@ -76,6 +76,7 @@ paylink/
 - **Strict Payment State Machine** — Covers the 9 payment transitions (`Initiated` to `FundsHeld` or `Rejected`, `FundsHeld` to `SentToBiller`, `SentToBiller` to `Completed`, `Failed`, or `Unknown`, `Unknown` to `Completed` or `Failed`, and `Failed` to `Refunded`), keeping `Completed`, `Rejected`, and `Refunded` final and preventing `Unknown` from going directly to `Refunded`.
 - **Idempotency & Concurrency Control** — The Payments application fingerprints requests and distinguishes in-progress from completed retries. `IPaymentIdempotencyStore` requires an atomic claim for `(AccountId, Key)`. The PostgreSQL adapter persists the claim with its payment in one transaction, and a unique `(AccountId, Key)` database key enforces cross-process uniqueness.
 - **Design Patterns (Phase 2)** — State (payment lifecycle), Chain of Responsibility (fraud rules), Adapter & Factory (biller integrations), Strategy (fees), Observer (notifications), and Command (retries).
+- **Notification delivery** — Notification attempts and per-payment outcome deduplication are stored in PostgreSQL. SMS and push use simulated adapters for the assignment; provider credentials/integrations are intentionally not required.
 - **Resilient Biller Isolation** — Timeouts or outages in one biller (such as ElectroCo) transition payments to `Unknown` while keeping other billers (like AquaCo and TopUpNet) working.
 
 ---
@@ -100,3 +101,9 @@ git clone [https://github.com/](https://github.com/)<owner>/paylink.git
 cd paylink
 cp .env.example .env
 docker compose up --build
+```
+
+After PostgreSQL is running, apply the schema migrations from another terminal:
+
+```bash
+dotnet ef database update --project src/PayLink.Infrastructure/PayLink.Infrastructure.csproj --startup-project src/PayLink.Api/PayLink.Api.csproj

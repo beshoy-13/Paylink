@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,6 +27,9 @@ public sealed class FeeAdministrationController(
             await feeConfiguration.UpdateFixedFeeAsync(
                 billerServiceId,
                 request.Fee,
+                Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out Guid actorAccountId)
+                    ? actorAccountId
+                    : null,
                 cancellationToken);
 
         if (result.Succeeded)

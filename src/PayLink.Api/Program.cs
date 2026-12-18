@@ -16,6 +16,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddReconciliationModule();
 builder.Services.AddFeesModule(builder.Configuration);
 builder.Services.AddBillerCatalog(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
