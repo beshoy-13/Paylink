@@ -1,0 +1,36 @@
+@baseUrl = https://localhost:5001
+@supportToken = replace-with-support-token
+@runId = 00000000-0000-0000-0000-000000000001
+
+### Upload a settlement CSV
+POST {{baseUrl}}/api/v1/reconciliation/upload
+Authorization: Bearer {{supportToken}}
+Content-Type: multipart/form-data; boundary=PayLinkReconciliation
+
+--PayLinkReconciliation
+Content-Disposition: form-data; name="billerId"
+
+e0000000-0000-0000-0000-000000000001
+--PayLinkReconciliation
+Content-Disposition: form-data; name="settlementDate"
+
+2026-03-20
+--PayLinkReconciliation
+Content-Disposition: form-data; name="file"; filename="settlement.csv"
+Content-Type: text/csv
+
+reference,amount,status,date
+00000000000000000000000000000001,350.00,Completed,2026-03-20
+--PayLinkReconciliation--
+
+### Get a reconciliation run
+GET {{baseUrl}}/api/v1/reconciliation/{{runId}}
+Authorization: Bearer {{supportToken}}
+
+### Get discrepancies for a run
+GET {{baseUrl}}/api/v1/reconciliation/{{runId}}/items?page=1&pageSize=50
+Authorization: Bearer {{supportToken}}
+
+### Error path: unknown run
+GET {{baseUrl}}/api/v1/reconciliation/4b1f457b-c44a-4a2d-bb38-84bf272c58f8
+Authorization: Bearer {{supportToken}}

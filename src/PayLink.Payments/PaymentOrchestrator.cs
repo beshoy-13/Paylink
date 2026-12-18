@@ -409,28 +409,10 @@ public sealed class PaymentOrchestrator
         payment.TransitionTo(PaymentStatus.Failed, reason);
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
+        WalletResult release;
         try
         {
-            var release = await _walletOperations.ReleaseHoldAsync(payment.Id);
-            if (release.Succeeded)
-            {
-                payment.TransitionTo(PaymentStatus.Refunded);
-                await PublishEventAsync(new PaymentRefundedIntegrationEvent(
-                    payment.Id,
-                    payment.AccountId,
-                    GetReference(payment),
-                    payment.TotalAmount.Amount,
-                    payment.FailureReason ?? "The payment could not be completed.",
-                    DateTimeOffset.UtcNow));
-                await _paymentStore.SaveAsync(payment, cancellationToken);
-            }
-            else
-            {
-                _logger.LogWarning(
-                    "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
-                    payment.Id,
-                    release.Failure);
-            }
+            release = await _walletOperations.ReleaseHoldAsync(payment.Id);
         }
         catch (Exception ex)
         {
@@ -441,10 +423,41 @@ public sealed class PaymentOrchestrator
                 ex,
                 "Hold release after confirmed failure threw. PaymentId={PaymentId}",
                 payment.Id);
+            await PublishFailedEventAsync(payment);
+            return reason;
         }
+
+        if (!release.Succeeded)
+        {
+            _logger.LogWarning(
+                "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
+                payment.Id,
+                release.Failure);
+            await PublishFailedEventAsync(payment);
+            return reason;
+        }
+
+        payment.TransitionTo(PaymentStatus.Refunded);
+        await PublishEventAsync(new PaymentRefundedIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.TotalAmount.Amount,
+            payment.FailureReason ?? "The payment could not be completed.",
+            DateTimeOffset.UtcNow));
+        await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return reason;
     }
+
+    private Task PublishFailedEventAsync(Payment payment) =>
+        PublishEventAsync(new PaymentFailedIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.TotalAmount.Amount,
+            payment.FailureReason ?? "The payment could not be completed.",
+            DateTimeOffset.UtcNow));
 
     private async Task<string?> MarkUnknownAsync(
         Payment payment,

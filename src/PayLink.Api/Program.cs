@@ -18,6 +18,7 @@ builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = ctx => ctx.ProblemDetails.Extensions.Remove("traceId"));
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddReconciliationModule();
 builder.Services.AddFeesModule(builder.Configuration);
 builder.Services.AddBillerCatalog(builder.Configuration);
 builder.Services.AddHttpContextAccessor();

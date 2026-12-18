@@ -17,47 +17,47 @@ internal sealed class FakePaymentReconciliationPort : IPaymentReconciliationPort
 {
     private readonly Dictionary<Guid, ReconcilablePayment> _payments = new();
 
-    public List<Guid> ConfirmedPayments { get; } = [];
-    public List<(Guid PaymentId, string Reason)> FailedAndRefundedPayments { get; } = [];
-
     public void Add(ReconcilablePayment payment) => _payments[payment.PaymentId] = payment;
 
     public ReconcilablePayment Get(Guid paymentId) => _payments[paymentId];
+
+    public bool TrySetStatus(Guid paymentId, ReconciliationPaymentStatus expectedStatus, ReconciliationPaymentStatus status)
+    {
+        if (!_payments.TryGetValue(paymentId, out ReconcilablePayment? payment)
+            || payment.Status != expectedStatus)
+        {
+            return false;
+        }
+
+        _payments[paymentId] = payment with { Status = status };
+        return true;
+    }
 
     public Task<IReadOnlyList<ReconcilablePayment>> GetPaymentsForReconciliationAsync(
         Guid billerId,
         DateOnly settlementDate,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ReconcilablePayment>>(_payments.Values.ToList());
+}
 
-    public Task ConfirmUnknownPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default)
-    {
-        var payment = _payments[paymentId];
-        if (payment.Status != ReconciliationPaymentStatus.Unknown)
-        {
-            throw new InvalidOperationException($"Expected Unknown payment, was {payment.Status}.");
-        }
-
-        _payments[paymentId] = payment with { Status = ReconciliationPaymentStatus.Completed };
-        ConfirmedPayments.Add(paymentId);
-        return Task.CompletedTask;
-    }
-
-    public Task FailAndRefundUnknownPaymentAsync(
+internal sealed class FakePaymentReconciliationStatePort(
+    FakePaymentReconciliationPort payments) : IPaymentReconciliationStatePort
+{
+    public Task<bool> TryResolveUnknownPaymentAsync(
         Guid paymentId,
-        string reason,
-        CancellationToken cancellationToken = default)
-    {
-        var payment = _payments[paymentId];
-        if (payment.Status != ReconciliationPaymentStatus.Unknown)
-        {
-            throw new InvalidOperationException($"Expected Unknown payment, was {payment.Status}.");
-        }
+        Guid reconciliationRunId,
+        ReconciliationPaymentStatus resolvedStatus,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(payments.TrySetStatus(
+            paymentId, ReconciliationPaymentStatus.Unknown, resolvedStatus));
+}
 
-        _payments[paymentId] = payment with { Status = ReconciliationPaymentStatus.Refunded };
-        FailedAndRefundedPayments.Add((paymentId, reason));
-        return Task.CompletedTask;
-    }
+internal sealed class RecordingAuditLogger : PayLink.SharedKernel.Auditing.IAuditLogger
+{
+    public List<PayLink.SharedKernel.Auditing.AuditEvent> Events { get; } = [];
+
+    public void Record(PayLink.SharedKernel.Auditing.AuditEvent auditEvent) =>
+        Events.Add(auditEvent);
 }
 
 internal sealed class RecordingLogger<T> : ILogger<T>
