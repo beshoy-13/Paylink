@@ -7,6 +7,7 @@ using PayLink.Fees;
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Billers;
 using PayLink.Infrastructure.Bootstrap;
+using PayLink.Payments;
 using PayLink.SharedKernel;
 
 using Swashbuckle.AspNetCore.SwaggerUI;
@@ -32,7 +33,7 @@ builder.Services.AddPayLinkAuthentication(
 builder.Services.AddAuthorization();
 
 // Each module owner adds ONE line when their module is ready:
-// builder.Services.AddPaymentsModule(builder.Configuration);
+builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddAccountsModule(builder.Configuration);
 builder.Services.AddBillerIntegration(builder.Configuration);
 builder.Services.AddBillerCallbacks();

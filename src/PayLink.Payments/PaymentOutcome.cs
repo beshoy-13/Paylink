@@ -19,7 +19,10 @@ public enum PaymentOutcomeKind
     Unknown,
 
     /// <summary>The biller confirmed the payment.</summary>
-    Completed
+    Completed,
+
+    /// <summary>A completed payment transition was not persisted.</summary>
+    PersistenceFailed
 }
 
 /// <summary>
@@ -30,7 +33,8 @@ public sealed record PaymentOutcome(
     PaymentOutcomeKind Kind,
     Guid? PaymentId,
     PaymentStatus? Status,
-    string? Reason = null)
+    string? Reason = null,
+    bool IsReplay = false)
 {
     public bool IsFinal =>
         Kind is PaymentOutcomeKind.InvalidRequest
