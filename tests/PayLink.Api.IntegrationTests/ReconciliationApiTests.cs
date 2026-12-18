@@ -33,6 +33,8 @@ public sealed class ReconciliationApiTests
                 services.AddSingleton<IReconciliationRepository>(repository);
                 services.RemoveAll<IPaymentReconciliationPort>();
                 services.AddSingleton<IPaymentReconciliationPort>(payments);
+                services.RemoveAll<IPaymentReconciliationStatePort>();
+                services.AddSingleton<IPaymentReconciliationStatePort, InMemoryPaymentReconciliationStatePort>();
             });
         using var client = factory.CreateClient();
 
@@ -148,6 +150,8 @@ public sealed class ReconciliationApiTests
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IReconciliationRepository>();
                 services.AddSingleton<IReconciliationRepository, InMemoryReconciliationRepository>();
+                services.RemoveAll<IPaymentReconciliationStatePort>();
+                services.AddSingleton<IPaymentReconciliationStatePort, InMemoryPaymentReconciliationStatePort>();
             });
         using var client = factory.CreateClient();
 
@@ -164,6 +168,16 @@ public sealed class ReconciliationApiTests
             "HARD-CASE-7,350.00,Completed,2026-03-20";
 
         return CreateUploadContent(csv);
+    }
+
+    private sealed class InMemoryPaymentReconciliationStatePort : IPaymentReconciliationStatePort
+    {
+        public Task<bool> TryResolveUnknownPaymentAsync(
+            Guid paymentId,
+            Guid reconciliationRunId,
+            ReconciliationPaymentStatus resolvedStatus,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
     }
 
     private static MultipartFormDataContent CreateUploadContent(string csv)

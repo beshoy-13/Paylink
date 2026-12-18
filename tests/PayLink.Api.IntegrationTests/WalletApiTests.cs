@@ -65,7 +65,7 @@ public sealed class WalletApiTests
     {
         using var response = await ApiRequests.SendAsync(
             "Agent", HttpMethod.Post, WalletUrl + "/top-ups/agent-cash",
-            new { amount = 300m });
+            new { amount = 300m }, accountId: Guid.NewGuid());
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

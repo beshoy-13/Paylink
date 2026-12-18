@@ -58,6 +58,7 @@ public sealed class ReconciliationStateAuditTests(PaymentIntegrationFixture fixt
         services.AddSingleton<IConfiguration>(configuration);
         services.AddInfrastructure(configuration);
         services.AddAccountsModule(configuration);
+        services.AddSingleton<ICurrentActor>(new TestCurrentActor(customer.AccountId));
         services.AddSingleton<IBillerCatalog>(PaymentIntegrationFakes.CatalogFor(Guid.Empty));
         services.AddSingleton<IFeeCalculation>(PaymentIntegrationFakes.FixedFee(0));
         services.AddReconciliationModule();
@@ -125,4 +126,6 @@ public sealed class ReconciliationStateAuditTests(PaymentIntegrationFixture fixt
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ReconcilablePayment>>([]);
     }
+
+    private sealed record TestCurrentActor(Guid? ActorAccountId) : ICurrentActor;
 }

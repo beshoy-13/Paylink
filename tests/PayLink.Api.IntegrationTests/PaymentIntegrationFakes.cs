@@ -7,12 +7,16 @@ namespace PayLink.Api.IntegrationTests;
 
 internal static class PaymentIntegrationFakes
 {
-    public static IBillerCatalog CatalogFor(Guid serviceId, string billerCode = "ELECTROCO", string serviceCode = "ELEC-1") =>
+    public static IBillerCatalog CatalogFor(
+        Guid serviceId,
+        string billerCode = "ELECTROCO",
+        string serviceCode = "ELEC-1",
+        bool isActive = true) =>
         new FakeBillerCatalog(new BillerServiceInfo(
             serviceId,
             billerCode,
             serviceCode,
-            IsActive: true,
+            IsActive: isActive,
             MinAmount: Money.Of(5m),
             MaxAmount: Money.Of(10_000m)));
 

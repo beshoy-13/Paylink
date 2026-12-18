@@ -34,7 +34,8 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         Guid accountId,
         ControllableBillerAdapter? electroAdapter = null,
         TimeSpan? billerTimeout = null,
-        bool authenticate = true)
+        bool authenticate = true,
+        IBillerCatalog? catalog = null)
     {
         electroAdapter ??= new ControllableBillerAdapter(
             BillerPaymentStatus.Succeeded,
@@ -54,6 +55,12 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
                     BillerPaymentStatus.Succeeded,
                     reference: "REF-AQUA-API-1",
                     billerCode: "AQUACO"));
+
+                if (catalog is not null)
+                {
+                    services.RemoveAll<IBillerCatalog>();
+                    services.AddSingleton(catalog);
+                }
 
                 if (billerTimeout is not null)
                 {
@@ -176,7 +183,13 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
     public async Task InitiatePayment_InactiveBillerService_ReturnsBadRequest()
     {
         SeededCustomer customer = await fixture.SeedFundedCustomerWalletAsync(500m);
-        using WebApplicationFactory<Program> factory = CreateFactory(customer.AccountId);
+        using WebApplicationFactory<Program> factory = CreateFactory(
+            customer.AccountId,
+            catalog: PaymentIntegrationFakes.CatalogFor(
+                Guid.Parse(InactiveAquaCoServiceId),
+                billerCode: "AQUACO",
+                serviceCode: "WATER",
+                isActive: false));
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(

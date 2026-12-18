@@ -17,7 +17,7 @@ public class IdempotencyConflictMappingTests
     [Fact]
     public async Task IdempotencyConflict_Returns409ProblemDetails()
     {
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        using var factory = ApiTestHost.CreateFactory().WithWebHostBuilder(builder =>
         {
             builder.ConfigureTestServices(services =>
                 services.AddLogging(logging => logging.ClearProviders()));

@@ -6,9 +6,12 @@ internal static class ApiRequests
 {
     public static async Task<HttpResponseMessage> SendAsync(
         string? role, HttpMethod method, string url,
-        object? body = null, string? idempotencyKey = null)
+        object? body = null, string? idempotencyKey = null, Guid? accountId = null)
     {
-        using var factory = ApiTestHost.CreateFactory(authenticate: role is not null, role: role);
+        using var factory = ApiTestHost.CreateFactory(
+            authenticate: role is not null,
+            role: role,
+            accountId: accountId);
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(method, url);
 
