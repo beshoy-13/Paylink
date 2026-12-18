@@ -33,13 +33,13 @@ public sealed class EfFraudActivityStore : IFraudActivityStore
                 account.Status);
     }
 
-    public async Task<IReadOnlyList<FraudPaymentActivity>> GetPaymentsAsync(
-        Guid accountId,
+    public async Task<IReadOnlyList<FraudPaymentActivity>> GetPaymentsSinceAsync(
+        Guid accountId, DateTimeOffset since,
         CancellationToken cancellationToken = default)
     {
         var payments = await _db.Set<Payment>()
             .AsNoTracking()
-            .Where(payment => payment.AccountId == accountId)
+            .Where(payment => payment.AccountId == accountId && payment.CreatedAt >= since)
             .ToListAsync(cancellationToken);
 
         return payments.Select(payment => new FraudPaymentActivity(

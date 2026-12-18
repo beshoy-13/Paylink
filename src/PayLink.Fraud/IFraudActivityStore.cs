@@ -21,7 +21,6 @@ public interface IFraudActivityStore
         Guid accountId,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<FraudPaymentActivity>> GetPaymentsAsync(
-        Guid accountId,
-        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<FraudPaymentActivity>> GetPaymentsSinceAsync(
+        Guid accountId, DateTimeOffset since, CancellationToken cancellationToken = default);
 }
