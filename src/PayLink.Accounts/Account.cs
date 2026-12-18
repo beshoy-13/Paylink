@@ -69,4 +69,5 @@ internal sealed class Account
     public void Verify() => VerificationLevel = VerificationLevel.Verified;
     public void Block() => Status = AccountStatus.Blocked;
     public void Unblock() => Status = AccountStatus.Active;
+    public void UpdatePasswordHash(string passwordHash) => PasswordHash = passwordHash;
 }

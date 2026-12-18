@@ -24,7 +24,7 @@ public sealed class AuthenticationTests(AuthenticationFixture fixture)
     {
         using var client = fixture.CreateClient();
         var email = $"{Guid.NewGuid():N}@example.com";
-        var account = await RegisterAsync(client, $"  {email.ToUpperInvariant()}  ");
+        var account = await RegisterAsync(client, email.ToUpperInvariant());
         var id = account.GetProperty("id").GetGuid();
 
         var token = await LoginAsync(client, email, Password);

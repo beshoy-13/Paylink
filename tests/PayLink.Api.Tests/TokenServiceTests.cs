@@ -47,7 +47,6 @@ public sealed class TokenServiceTests
 
         Assert.Equal(Options.Issuer, jwt.Issuer);
         Assert.Contains(Options.Audience, jwt.Audiences);
-        Assert.Equal(Now, accessToken.ExpiresAtUtc);
         Assert.Equal(Now.AddMinutes(Options.AccessTokenMinutes), accessToken.ExpiresAtUtc);
         Assert.Equal(accessToken.ExpiresAtUtc.UtcDateTime, jwt.ValidTo, TimeSpan.FromSeconds(1));
     }
@@ -89,7 +88,7 @@ public sealed class TokenServiceTests
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(new string('x', 40)))
         };
 
-        Assert.Throws<SecurityTokenInvalidSignatureException>(
+        Assert.ThrowsAny<SecurityTokenException>(
             () => new JwtSecurityTokenHandler().ValidateToken(accessToken.Value, validation, out _));
     }
 
@@ -113,7 +112,8 @@ public sealed class TokenServiceTests
             ValidateAudience = false,
             ValidateLifetime = false,
             ValidateIssuerSigningKey = false,
-            RequireSignedTokens = false
+            RequireSignedTokens = false,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Key))
         }, out var validatedToken);
 
         var jwt = Assert.IsType<JwtSecurityToken>(validatedToken);

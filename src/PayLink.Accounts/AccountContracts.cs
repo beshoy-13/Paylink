@@ -19,8 +19,13 @@ public sealed record RegisterAccountCommand(
     string Password,
     AccountRole Role);
 
+public sealed record LoginCommand(string Email, string Password);
+
+public sealed record AuthenticatedAccount(Guid Id, string Email, AccountRole Role);
+
 public interface IAccountService
 {
+    Task<Result<AuthenticatedAccount>> AuthenticateAsync(LoginCommand command, CancellationToken ct);
     Task<Result<AccountView>> RegisterAsync(RegisterAccountCommand command, CancellationToken ct);
     Task<Result<AccountView>> GetAsync(Guid id, CancellationToken ct);
     Task<Result<AccountView>> UpgradeToVerifiedAsync(Guid id, CancellationToken ct);

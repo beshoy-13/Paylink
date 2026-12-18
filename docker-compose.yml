@@ -73,6 +73,10 @@ services:
       Billers__ElectroCo__BaseUrl: http://electroco:8080
       Billers__AquaCo__BaseUrl: http://aquaco:8080
       Billers__TopUpNet__BaseUrl: http://topupnet:8080
+      Jwt__Issuer: ${JWT_ISSUER:-paylink-dev-issuer}
+      Jwt__Audience: ${JWT_AUDIENCE:-paylink-dev-audience}
+      Jwt__Key: ${JWT_KEY:-change_me_at_least_32_bytes_long_dummy_key_value}
+      Jwt__AccessTokenMinutes: ${JWT_ACCESS_TOKEN_MINUTES:-15}
     ports:
       - "8080:8080"
 
