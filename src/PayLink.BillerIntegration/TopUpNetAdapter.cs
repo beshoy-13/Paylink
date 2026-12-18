@@ -10,7 +10,6 @@ public sealed class TopUpNetAdapter(HttpClient httpClient) : IBillerAdapter
 {
     private const string PhoneField = "phoneNumber";
     private const string LandlineField = "landlineNumber";
-    private const string NotFoundStatus = "not_found";
 
     public string BillerCode => "TOPUPNET";
 
@@ -64,11 +63,7 @@ public sealed class TopUpNetAdapter(HttpClient httpClient) : IBillerAdapter
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                TopUpNetReply? missing = await ReadReplyAsync(response, cancellationToken);
-
-                return missing is not null && missing.Status == NotFoundStatus
-                    ? new BillerPaymentResult(BillerPaymentStatus.Refused, null, missing.Reason ?? "Top-up not found")
-                    : NoUsableAnswer();
+                return new BillerPaymentResult(BillerPaymentStatus.Unknown, null, "Payment not found at biller yet");
             }
 
             response.EnsureSuccessStatusCode();

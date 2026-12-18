@@ -166,14 +166,14 @@ public class TopUpNetAdapterTests
     }
 
     [Fact]
-    public async Task GetStatusAsync_BillerSaysNoSuchTopUp_ReturnsRefused()
+    public async Task GetStatusAsync_BillerSaysNoSuchTopUp_ReturnsUnknownSoTheHoldStays()
     {
         (TopUpNetAdapter adapter, _) = CreateAdapter(() => Json(NotFoundBody, HttpStatusCode.NotFound));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
 
-        Assert.Equal(BillerPaymentStatus.Refused, result.Status);
-        Assert.Equal("Top-up not found", result.Reason);
+        Assert.Equal(BillerPaymentStatus.Unknown, result.Status);
+        Assert.Equal("Payment not found at biller yet", result.Reason);
     }
 
     [Fact]
