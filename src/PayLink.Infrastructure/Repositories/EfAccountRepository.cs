@@ -13,6 +13,9 @@ internal sealed class EfAccountRepository : IAccountRepository
     public Task<Account?> FindAsync(Guid id, CancellationToken ct)
         => _db.Set<Account>().FirstOrDefaultAsync(a => a.Id == id, ct);
 
+    public Task<Account?> FindByEmailAsync(string email, CancellationToken ct)
+        => _db.Set<Account>().FirstOrDefaultAsync(a => a.Email == email, ct);
+
     public Task<bool> EmailOrPhoneExistsAsync(string email, string phoneNumber, CancellationToken ct)
         => _db.Set<Account>().AnyAsync(a => a.Email == email || a.PhoneNumber == phoneNumber, ct);
 

@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Builder;
@@ -19,6 +19,8 @@ public class IdempotencyConflictMappingTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            // This test does not provision a database; the endpoint is in-memory.
+            builder.UseSetting("Database:MigrateOnStartup", "false");
             builder.ConfigureTestServices(services =>
                 services.AddLogging(logging => logging.ClearProviders()));
             builder.Configure(app =>

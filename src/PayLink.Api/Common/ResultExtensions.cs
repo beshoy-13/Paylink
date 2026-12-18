@@ -11,6 +11,7 @@ public static class ResultExtensions
         var status = result.Error.Code switch
         {
             "account.not_found" => StatusCodes.Status404NotFound,
+            "auth.invalid_credentials" => StatusCodes.Status401Unauthorized,
             "account.blocked" => StatusCodes.Status403Forbidden,
             "account.duplicate" => StatusCodes.Status409Conflict,
             "account.role_not_allowed" => StatusCodes.Status400BadRequest,
