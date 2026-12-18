@@ -505,16 +505,42 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
-    public async Task PayAsync_EventPublicationFailure_DoesNotFailCompletedPayment()
+    public async Task PayAsync_EventStagingFailure_PropagatesAndDoesNotPersistCompletedPayment()
     {
         var publisher = new RecordingEventPublisher { ThrowOnPublish = true };
         var fixture = new Fixture(eventPublisher: publisher);
 
-        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Orchestrator.PayAsync(fixture.Command));
 
-        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
-        Assert.Equal(PaymentStatus.Completed, outcome.Status);
-        Assert.Single(publisher.Events);
+        // The completion event could not be staged, so the payment is not
+        // reported as completed and no Completed save is persisted.
+        Assert.DoesNotContain(PaymentStatus.Completed, fixture.PaymentStore.Saves);
+        Assert.Empty(fixture.Idempotency.CompleteTokenCancelled);
+    }
+
+    [Fact]
+    public async Task PayAsync_RefundEventStagingFailure_PropagatesAndDoesNotPersistRefundedPayment()
+    {
+        var publisher = new RecordingEventPublisher { ThrowOnPublish = true };
+        var fixture = new Fixture(BillerPaymentStatus.Refused, eventPublisher: publisher);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Orchestrator.PayAsync(fixture.Command));
+
+        Assert.DoesNotContain(PaymentStatus.Refunded, fixture.PaymentStore.Saves);
+    }
+
+    [Fact]
+    public async Task PayAsync_UnknownEventStagingFailure_PropagatesAndDoesNotPersistUnknownPayment()
+    {
+        var publisher = new RecordingEventPublisher { ThrowOnPublish = true };
+        var fixture = new Fixture(BillerPaymentStatus.Accepted, eventPublisher: publisher);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Orchestrator.PayAsync(fixture.Command));
+
+        Assert.DoesNotContain(PaymentStatus.Unknown, fixture.PaymentStore.Saves);
     }
 
     [Fact]
@@ -746,6 +772,60 @@ public class PaymentOrchestratorTests
         Assert.Equal(TimeSpan.FromSeconds(10), options.BillerTimeout);
     }
 
+    [Fact]
+    public async Task PayAsync_CompletedSaveRejected_PublishesNoCompletedEvent()
+    {
+        var fixture = new Fixture(configureStore: store => store.RejectStatuses.Add(PaymentStatus.Completed));
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.PersistenceFailed, outcome.Kind);
+        Assert.Equal("the payment completion could not be persisted.", outcome.Reason);
+        // The completion event is staged before the save and rolled back when
+        // the save is rejected, so it is not persisted to the outbox.
+    }
+
+    [Fact]
+    public async Task PayAsync_CompletedSaveFails_PublishesNoCompletedEvent()
+    {
+        var fixture = new Fixture(configureStore: store => store.FailStatuses.Add(PaymentStatus.Completed));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Orchestrator.PayAsync(fixture.Command));
+
+        // The completion event is staged before the save and rolled back when
+        // the save fails, so it is not persisted to the outbox.
+    }
+
+    [Fact]
+    public async Task PayAsync_RefundedSaveRejected_PublishesNoRefundedEvent()
+    {
+        var fixture = new Fixture(
+            BillerPaymentStatus.Refused,
+            configureStore: store => store.RejectStatuses.Add(PaymentStatus.Refunded));
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Failed, outcome.Kind);
+        Assert.Equal(1, fixture.Wallet.Releases);
+        // The refund event is staged before the save and rolled back when the
+        // save is rejected, so it is not persisted to the outbox.
+    }
+
+    [Fact]
+    public async Task PayAsync_UnknownSaveRejected_PublishesNoProcessingEvent()
+    {
+        var fixture = new Fixture(
+            BillerPaymentStatus.Accepted,
+            configureStore: store => store.RejectStatuses.Add(PaymentStatus.Unknown));
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Unknown, outcome.Kind);
+        Assert.Equal("the payment outcome could not be persisted.", outcome.Reason);
+        // The processing event is staged before the save and rolled back when
+        // the save is rejected, so it is not persisted to the outbox.
+    }
+
     private sealed class Fixture
     {
         public Fixture(
@@ -763,7 +843,8 @@ public class PaymentOrchestratorTests
             WalletResult? completionResult = null,
             WalletResult? releaseResult = null,
             Exception? adapterFactoryException = null,
-            IEventPublisher? eventPublisher = null)
+            IEventPublisher? eventPublisher = null,
+            Action<InMemoryPaymentStore>? configureStore = null)
         {
             AccountId = Guid.NewGuid();
             ServiceId = service?.Id ?? Guid.NewGuid();
@@ -772,6 +853,7 @@ public class PaymentOrchestratorTests
             FeeCalculation = new FakeFeeCalculation(FeeAmount, hasFeeRule);
             Idempotency = new InMemoryIdempotencyStore();
             PaymentStore = new InMemoryPaymentStore();
+            configureStore?.Invoke(PaymentStore);
             Wallet = new FakeWalletOperations(
                 holdResult ?? WalletResult.Success(),
                 completionResult ?? WalletResult.Success(),
@@ -840,12 +922,14 @@ public class PaymentOrchestratorTests
     {
         public List<object?> Events { get; } = [];
         public bool ThrowOnPublish { get; init; }
+        public Action? OnPublish { get; set; }
 
         public Task PublishAsync<TEvent>(
             TEvent domainEvent,
             CancellationToken cancellationToken = default)
             where TEvent : class
         {
+            OnPublish?.Invoke();
             Events.Add(domainEvent);
             if (ThrowOnPublish)
             {
@@ -1208,18 +1292,30 @@ public class PaymentOrchestratorTests
         }
 
         public List<(PaymentStatus Status, bool TokenCancelled)> SaveCalls { get; } = [];
+        public HashSet<PaymentStatus> RejectStatuses { get; } = [];
+        public HashSet<PaymentStatus> FailStatuses { get; } = [];
 
-        public Task SaveAsync(
+        public Task<bool> SaveAsync(
             Payment payment,
             CancellationToken cancellationToken = default)
         {
+            if (FailStatuses.Contains(payment.Status))
+            {
+                throw new InvalidOperationException("Simulated persistence failure.");
+            }
+
+            if (RejectStatuses.Contains(payment.Status))
+            {
+                return Task.FromResult(false);
+            }
+
             lock (_saves)
             {
                 _saves.Add(payment.Status);
                 SaveCalls.Add((payment.Status, cancellationToken.IsCancellationRequested));
             }
 
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 

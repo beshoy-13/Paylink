@@ -36,6 +36,10 @@ public sealed class Payment
     public Guid Id { get; }
     public Guid AccountId { get; }
     public Guid? AgentAccountId { get; }
+
+    // Maps to PostgreSQL's xmin system column. EF Core treats it as a row
+    // version concurrency token; it is provided by the database on every update.
+    public uint Version { get; private set; }
     public Guid BillerServiceId { get; }
     public Money Amount { get; }
     public Money FeeAmount { get; }

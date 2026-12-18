@@ -1,4 +1,3 @@
-
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -29,6 +28,7 @@ internal static class ApiTestHost
         bool authenticate = false,
         string? role = null,
         Guid? accountId = null,
+        Action<IServiceCollection>? configureServices = null,
         Action<IServiceCollection>? configure = null,
         int loginPermitLimit = 20,
         IDictionary<string, string?>? configuration = null) =>
@@ -62,6 +62,7 @@ internal static class ApiTestHost
                     services.AddLogging(logging => logging.ClearProviders());
 
                     // Allow individual tests to replace or configure services.
+                    configureServices?.Invoke(services);
                     configure?.Invoke(services);
 
                     if (authenticate)

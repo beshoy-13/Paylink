@@ -81,7 +81,8 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
         string? reason = null,
         string? reference = "REF-TEST-1",
         bool respectCancellation = true,
-        bool waitForRelease = false)
+        bool waitForRelease = false,
+        string billerCode = "ELECTROCO")
     {
         _status = status;
         _delay = delay;
@@ -89,9 +90,10 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
         _reference = reference;
         _respectCancellation = respectCancellation;
         _waitForRelease = waitForRelease;
+        BillerCode = billerCode;
     }
 
-    public string BillerCode => "ELECTROCO";
+    public string BillerCode { get; }
 
     public int PayCalls => Volatile.Read(ref _payCalls);
     public int StatusCalls => Volatile.Read(ref _statusCalls);

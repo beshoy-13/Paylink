@@ -100,13 +100,12 @@ public class WalletController : ControllerBase
         AgentCashTopUpRequest request,
         CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(idempotencyKey)) return MissingKey();
+
         if (_actor.ActorAccountId is not Guid agentId) return Forbid();
 
         //an agent cannot top up their own account
         if (agentId == accountId) return ForbiddenAccount("An agent cannot top up their own account.");
-
-        if (string.IsNullOrWhiteSpace(idempotencyKey))
-            return MissingKey();
 
         var result = await _topUps.TopUpByAgentCashAsync(
             accountId, agentId, Money.Of(request.Amount), idempotencyKey, ct);

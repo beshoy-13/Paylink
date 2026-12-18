@@ -10,6 +10,7 @@ using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Fraud;
+using PayLink.Infrastructure.Bootstrap;
 using PayLink.Infrastructure.Events;
 using PayLink.Infrastructure.Fees;
 using PayLink.Infrastructure.Notifications;
@@ -38,6 +39,7 @@ public static class DependencyInjection
         {
             options.UseNpgsql(connectionString);
         });
+        services.AddScoped<AdminAccountSeeder>();
 
         // each request gets its own database connection
         services.AddScoped<IAccountRepository, EfAccountRepository>();
@@ -46,7 +48,9 @@ public static class DependencyInjection
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
         services.AddScoped<EfPaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<EfPaymentStore>());
+        services.AddScoped<IPaymentQuery>(sp => sp.GetRequiredService<EfPaymentStore>());
         services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
+        services.AddScoped<IWalletLocator, EfWalletLocator>();
 
         services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
         services.AddSingleton<CairoDayCalculator>();
@@ -72,7 +76,9 @@ public static class DependencyInjection
         services.TryAddSingleton<IBillerAdapterFactory>(
             sp => new BillerAdapterFactory(sp.GetServices<IBillerAdapter>()));
 
-        var processingOptions = new PaymentProcessingOptions();
+        var processingOptions =
+            configuration.GetSection("Payments:Processing").Get<PaymentProcessingOptions>() ??
+            new PaymentProcessingOptions();
         var recoveryOptions =
             configuration.GetSection("Payments:Recovery").Get<PaymentRecoveryOptions>() ??
             new PaymentRecoveryOptions();

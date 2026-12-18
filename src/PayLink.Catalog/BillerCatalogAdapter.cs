@@ -21,6 +21,9 @@ public sealed class BillerCatalogAdapter(BillerCatalog catalog) : IBillerCatalog
             service.Code,
             biller.IsActive && service.IsActive,
             service.MinAmount,
-            service.MaxAmount));
+            service.MaxAmount,
+            service.RequiredFields
+                .Select(field => new BillerRequiredField(field.Name, field.DataType))
+                .ToList()));
     }
 }
