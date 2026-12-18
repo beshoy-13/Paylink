@@ -253,7 +253,7 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
         await using (var firstDb = postgres.CreateDbContext())
         {
             var wallet = new FailOnceWalletOperations(
-                new WalletService(new WalletRepository(firstDb)));
+                new WalletService(new WalletRepository(firstDb), new EfAuditLogger(firstDb)));
             var service = CreateService(
                 new EfPaymentStore(firstDb),
                 clock,
@@ -290,7 +290,7 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
         await using (var earlyDb = postgres.CreateDbContext())
         {
             var wallet = new FailOnceWalletOperations(
-                new WalletService(new WalletRepository(earlyDb)))
+                new WalletService(new WalletRepository(earlyDb), new EfAuditLogger(earlyDb)))
             {
                 FailNextRelease = false
             };
@@ -311,7 +311,7 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
         await using (var secondDb = postgres.CreateDbContext())
         {
             var wallet = new FailOnceWalletOperations(
-                new WalletService(new WalletRepository(secondDb)))
+                new WalletService(new WalletRepository(secondDb), new EfAuditLogger(secondDb)))
             {
                 FailNextRelease = false
             };
