@@ -54,7 +54,7 @@ internal sealed class IntegrationTestAuthenticationHandler(
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        List<Claim> claims = [new(ClaimTypes.NameIdentifier, "integration-test-user")];
+        List<Claim> claims = [new(ClaimTypes.NameIdentifier, "b0000000-0000-0000-0000-000000000002")];
         if (Options.Role is not null)
         {
             claims.Add(new Claim(ClaimTypes.Role, Options.Role));

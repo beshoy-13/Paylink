@@ -9,7 +9,13 @@ public record RegisterAccountRequest(
     [Required, EmailAddress] string Email,
     [Required, Phone] string PhoneNumber,
     [Required, StringLength(100, MinimumLength = 8)] string Password,
-    [Required, RegularExpression("^(Customer|Agent)$")] string Role);
+    [Required, RegularExpression("^Customer$")] string Role);   
+
+public record RegisterAgentRequest(                           
+    [Required, StringLength(100)] string FullName,
+    [Required, EmailAddress] string Email,
+    [Required, Phone] string PhoneNumber,
+    [Required, StringLength(100, MinimumLength = 8)] string Password);
 
 public record BlockAccountRequest(
     [Required, StringLength(200)] string Reason);

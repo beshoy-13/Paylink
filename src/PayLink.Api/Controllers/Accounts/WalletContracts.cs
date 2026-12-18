@@ -10,8 +10,7 @@ public sealed record CardTopUpRequest(
     [Required, MinLength(1)] string CardToken);
 
 public sealed record AgentCashTopUpRequest(
-    [Range(typeof(decimal), "0.01", "1000000")] decimal Amount,
-    [Required] Guid AgentId);
+    [Range(typeof(decimal), "0.01", "1000000")] decimal Amount);
 
 // ---- responses (what the API returns) ----
 

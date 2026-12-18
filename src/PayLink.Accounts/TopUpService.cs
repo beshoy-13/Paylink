@@ -7,15 +7,30 @@ namespace PayLink.Accounts;
 
 internal sealed class TopUpService(
     IWalletRepository repository,
+    IAccountRepository accounts,
     IWalletOperations wallet) : ITopUpService
 {
     public Task<Result<TopUpOutcome>> TopUpByCardAsync(
         Guid accountId, Money amount, string cardToken, string idempotencyKey, CancellationToken ct = default) =>
-        RunAsync(accountId, amount, TopUpMethod.Card, agentId: null, cardToken, idempotencyKey);   // CHECK enum name
+        RunAsync(accountId, amount, TopUpMethod.Card, agentId: null, cardToken, idempotencyKey);   
 
-    public Task<Result<TopUpOutcome>> TopUpByAgentCashAsync(
-        Guid accountId, Guid agentId, Money amount, string idempotencyKey, CancellationToken ct = default) =>
-        RunAsync(accountId, amount, TopUpMethod.AgentCash, agentId, reference: null, idempotencyKey);
+    public async Task<Result<TopUpOutcome>> TopUpByAgentCashAsync(
+        Guid accountId, Guid agentId, Money amount, string idempotencyKey, CancellationToken ct = default)
+    {
+        // An agent must not mint money for themselves.
+        if (agentId == accountId)
+            return Result.Fail<TopUpOutcome>("topup.self_not_allowed",
+                "An agent cannot top up their own account.");
+
+        // The caller must be a real, active Agent account.
+        var agent = await accounts.FindAsync(agentId, ct);
+        if (agent is null || agent.Role != AccountRole.Agent)
+            return Result.Fail<TopUpOutcome>("agent.invalid", "The caller is not a valid agent.");
+        if (agent.Status == AccountStatus.Blocked)
+            return Result.Fail<TopUpOutcome>("account.blocked", "The agent account is blocked.");
+
+        return await RunAsync(accountId, amount, TopUpMethod.AgentCash, agentId, reference: null, idempotencyKey);
+    }
 
     private async Task<Result<TopUpOutcome>> RunAsync(
         Guid accountId, Money amount, TopUpMethod method,
@@ -34,8 +49,8 @@ internal sealed class TopUpService(
         WalletResult result = await wallet.TopUpAsync(
             topUpId, walletId.Value, amount, method, agentId, reference);
 
-        if (!result.Succeeded)                                         // CHECK property name
-            return Map(result.Failure);                                // CHECK property name
+        if (!result.Succeeded)                                        
+            return Map(result.Failure);                                
 
         var balances = await wallet.GetBalancesAsync(walletId.Value);
         return Result.Ok(new TopUpOutcome(
