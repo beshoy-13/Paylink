@@ -15,6 +15,9 @@ internal static class ApiTestHost
 {
     private const string TestAuthenticationScheme = "IntegrationTest";
 
+    public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null,
+            Action<IServiceCollection>? configure = null) =>
+            new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
     public static WebApplicationFactory<Program> CreateFactory(
         bool authenticate = false,
         string? role = null,
@@ -23,6 +26,9 @@ internal static class ApiTestHost
             builder.ConfigureTestServices(services =>
             {
                 services.AddLogging(logging => logging.ClearProviders());
+
+                //swap services without touching existing tests
+                configure?.Invoke(services);
 
                 if (authenticate)
                 {
