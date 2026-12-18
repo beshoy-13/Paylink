@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using System.Globalization;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -15,30 +16,47 @@ internal static class ApiTestHost
 {
     private const string TestAuthenticationScheme = "IntegrationTest";
 
-    public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null,
-            Action<IServiceCollection>? configure = null) =>
-            new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services =>
+    internal const string TestJwtIssuer = "paylink-test-issuer";
+    internal const string TestJwtAudience = "paylink-test-audience";
+    internal const string TestJwtKey = "paylink-test-signing-key-with-at-least-32-bytes";
+
+    public static WebApplicationFactory<Program> CreateFactory(
+        bool authenticate = false, string? role = null,
+        Action<IServiceCollection>? configure = null, int loginPermitLimit = 20) =>
+        new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
             {
-                services.AddLogging(logging => logging.ClearProviders());
+                builder.UseEnvironment("Testing");
+                builder.UseSetting("Jwt:Issuer", TestJwtIssuer);
+                builder.UseSetting("Jwt:Audience", TestJwtAudience);
+                builder.UseSetting("Jwt:Key", TestJwtKey);
+                builder.UseSetting("Jwt:AccessTokenMinutes", "15");
+                builder.UseSetting(
+                    "Authentication:LoginRateLimit:PermitLimit",
+                    loginPermitLimit.ToString(CultureInfo.InvariantCulture));
 
-                //swap services without touching existing tests
-                configure?.Invoke(services);
-
-                if (authenticate)
+                builder.ConfigureTestServices(services =>
                 {
-                    services
-                        .AddAuthentication(options =>
-                        {
-                            options.DefaultAuthenticateScheme = TestAuthenticationScheme;
-                            options.DefaultChallengeScheme = TestAuthenticationScheme;
-                            options.DefaultForbidScheme = TestAuthenticationScheme;
-                        })
-                        .AddScheme<IntegrationTestAuthenticationOptions, IntegrationTestAuthenticationHandler>(
-                            TestAuthenticationScheme,
-                            options => options.Role = role);
-                }
-            }));
+                    services.AddLogging(logging => logging.ClearProviders());
+
+                    //swap services without touching existing tests
+                    configure?.Invoke(services);
+
+                    if (authenticate)
+                    {
+                        services
+                            .AddAuthentication(options =>
+                            {
+                                options.DefaultAuthenticateScheme = TestAuthenticationScheme;
+                                options.DefaultChallengeScheme = TestAuthenticationScheme;
+                                options.DefaultForbidScheme = TestAuthenticationScheme;
+                            })
+                            .AddScheme<IntegrationTestAuthenticationOptions, IntegrationTestAuthenticationHandler>(
+                                TestAuthenticationScheme,
+                                options => options.Role = role);
+                    }
+                });
+            });
 }
 
 internal sealed class IntegrationTestAuthenticationOptions : AuthenticationSchemeOptions
