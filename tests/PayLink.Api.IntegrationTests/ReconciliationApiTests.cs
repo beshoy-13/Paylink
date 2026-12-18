@@ -33,6 +33,8 @@ public sealed class ReconciliationApiTests
                 services.AddSingleton<IReconciliationRepository>(repository);
                 services.RemoveAll<IPaymentReconciliationPort>();
                 services.AddSingleton<IPaymentReconciliationPort>(payments);
+                services.RemoveAll<IPaymentReconciliationStatePort>();
+                services.AddSingleton<IPaymentReconciliationStatePort, NoPaymentReconciliationStatePort>();
             });
         using var client = factory.CreateClient();
 
@@ -148,6 +150,8 @@ public sealed class ReconciliationApiTests
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IReconciliationRepository>();
                 services.AddSingleton<IReconciliationRepository, InMemoryReconciliationRepository>();
+                services.RemoveAll<IPaymentReconciliationStatePort>();
+                services.AddSingleton<IPaymentReconciliationStatePort, NoPaymentReconciliationStatePort>();
             });
         using var client = factory.CreateClient();
 
@@ -173,6 +177,16 @@ public sealed class ReconciliationApiTests
         content.Add(new StringContent("2026-03-20"), "settlementDate");
         content.Add(new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "settlement.csv");
         return content;
+    }
+
+    private sealed class NoPaymentReconciliationStatePort : IPaymentReconciliationStatePort
+    {
+        public Task<bool> TryResolveUnknownPaymentAsync(
+            Guid paymentId,
+            Guid reconciliationRunId,
+            ReconciliationPaymentStatus resolvedStatus,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
     }
 
     private sealed class FailedPaymentReconciliationPort : IPaymentReconciliationPort
