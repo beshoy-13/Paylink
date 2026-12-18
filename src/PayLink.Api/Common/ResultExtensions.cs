@@ -14,6 +14,10 @@ public static class ResultExtensions
             "account.blocked" => StatusCodes.Status403Forbidden,
             "account.duplicate" => StatusCodes.Status409Conflict,
             "account.role_not_allowed" => StatusCodes.Status400BadRequest,
+            "topup.self_not_allowed" => StatusCodes.Status403Forbidden,        // NEW
+            "agent.invalid" => StatusCodes.Status403Forbidden,        // NEW
+            "agent.insufficient_funds" => StatusCodes.Status422UnprocessableEntity, // NEW
+            "wallet.concurrency_conflict" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status422UnprocessableEntity
         };
 

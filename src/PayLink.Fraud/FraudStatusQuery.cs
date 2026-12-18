@@ -1,4 +1,3 @@
-// PayLink.Fraud/FraudStatusQuery.cs
 using PayLink.Accounts;
 using PayLink.Payments;
 using PayLink.SharedKernel;
@@ -12,12 +11,13 @@ public sealed class FraudStatusQuery(
     CairoDayCalculator cairoDay,
     TimeProvider clock) : IFraudStatusQuery
 {
-    public async Task<Result<FraudStatus>?> GetAsync(Guid accountId, CancellationToken ct = default)
+    public async Task<Result<FraudStatus>> GetAsync(Guid accountId, CancellationToken ct = default)
     {
         DateTimeOffset now = clock.GetUtcNow();
 
         FraudAccountSnapshot? account = await store.GetAccountAsync(accountId, ct);
-        if (account is null) return null;
+        if (account is null)
+            return Result.Fail<FraudStatus>("account.not_found", "The account was not found.");
 
         DateTimeOffset dayStart = cairoDay.StartOfDayUtc(now);
         var payments = await store.GetPaymentsSinceAsync(accountId, dayStart, ct);
@@ -32,7 +32,7 @@ public sealed class FraudStatusQuery(
 
         DateTimeOffset? until = state.GetBlockedUntil(accountId, now);
 
-        return Result<FraudStatus>.Ok(new FraudStatus(
+        return Result.Ok(new FraudStatus(
             accountId,
             account.Status == AccountStatus.Blocked,
             until is not null,

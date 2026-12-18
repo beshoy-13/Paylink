@@ -17,6 +17,8 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
+    private static readonly Guid TestActorId = Guid.Parse("b0000000-0000-0000-0000-000000000002");
+
 
     public async Task InitializeAsync()
     {
@@ -27,8 +29,19 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
             services.Remove(old);
             services.AddDbContext<PayLinkDbContext>(o => o.UseNpgsql(_db.GetConnectionString()));
         });
+
         using (var scope = _factory.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<PayLinkDbContext>().Database.MigrateAsync();
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PayLinkDbContext>();
+            await db.Database.MigrateAsync();
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO accounts ("Id", "FullName", "Email", "PhoneNumber", "PasswordHash", "Role", "Status", "VerificationLevel", "CreatedAt")
+                VALUES ({TestActorId}, 'Test Admin', 'admin@test.local', '+201000000000', 'hash', 'Admin', 'Active', 'Verified', {DateTimeOffset.UtcNow})
+                ON CONFLICT ("Id") DO NOTHING;
+            """);
+        }
+
         _client = _factory.CreateClient();
     }
 

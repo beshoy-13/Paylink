@@ -32,7 +32,7 @@ public sealed class WalletApiTests
     public async Task TopUpCard_MissingIdempotencyKey_ReturnsBadRequest()
     {
         using var response = await ApiRequests.SendAsync(
-            "Customer", HttpMethod.Post, WalletUrl + "/top-ups/card",
+            "Admin", HttpMethod.Post, WalletUrl + "/top-ups/card",
             new { amount = 100m, cardToken = "tok_test_visa" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -65,7 +65,7 @@ public sealed class WalletApiTests
     {
         using var response = await ApiRequests.SendAsync(
             "Agent", HttpMethod.Post, WalletUrl + "/top-ups/agent-cash",
-            new { amount = 300m, agentId = Guid.NewGuid() });
+            new { amount = 300m });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
