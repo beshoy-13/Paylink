@@ -27,8 +27,11 @@ public sealed class AccountsPersistenceTests : IAsyncLifetime
         await _db.StartAsync();
         _factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin", configureServices: services =>
         {
-            var old = services.Single(s => s.ServiceType == typeof(DbContextOptions<PayLinkDbContext>));
-            services.Remove(old);
+            foreach (var d in services.Where(s => s.ServiceType == typeof(DbContextOptions<PayLinkDbContext>)
+                || s.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration", StringComparison.Ordinal)).ToList())
+            {
+                services.Remove(d);
+            }
             services.AddDbContext<PayLinkDbContext>(o => o.UseNpgsql(_db.GetConnectionString()));
         });
 

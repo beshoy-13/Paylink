@@ -66,6 +66,7 @@ services:
       ConnectionStrings__PayLink: >-
         Host=db;Database=paylink;Username=paylink;Password=${DB_PASSWORD:-paylink_dev}
       RabbitMq__Host: rabbitmq
+      Auth__UseDevHeaders: "true"
       RabbitMq__Port: 5672
       RabbitMq__VirtualHost: /
       RabbitMq__Username: ${RABBITMQ_USER:-paylink}
