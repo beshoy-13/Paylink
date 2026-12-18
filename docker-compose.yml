@@ -73,6 +73,13 @@ services:
       Billers__ElectroCo__BaseUrl: http://electroco:8080
       Billers__AquaCo__BaseUrl: http://aquaco:8080
       Billers__TopUpNet__BaseUrl: http://topupnet:8080
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Jwt__Issuer: ${JWT_ISSUER:-paylink-dev-issuer}
+      Jwt__Audience: ${JWT_AUDIENCE:-paylink-dev-audience}
+      Jwt__Key: ${JWT_KEY:?JWT_KEY is not set. Copy .env.example to .env for local use} 
+      Jwt__AccessTokenMinutes: ${JWT_ACCESS_TOKEN_MINUTES:-15}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     ports:
       - "8080:8080"
 

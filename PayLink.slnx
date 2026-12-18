@@ -24,6 +24,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PayLink.Accounts.Tests/PayLink.Accounts.Tests.csproj" />
+    <Project Path="tests/PayLink.Api.Tests/PayLink.Api.Tests.csproj" />
     <Project Path="tests/PayLink.Api.IntegrationTests/PayLink.Api.IntegrationTests.csproj" />
     <Project Path="tests/PayLink.BillerIntegration.Tests/PayLink.BillerIntegration.Tests.csproj" />
     <Project Path="tests/PayLink.Catalog.Tests/PayLink.Catalog.Tests.csproj" />

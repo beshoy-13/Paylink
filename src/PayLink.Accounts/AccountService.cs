@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 using PayLink.SharedKernel;
 using PayLink.SharedKernel.Auditing;
 
@@ -7,7 +5,8 @@ namespace PayLink.Accounts;
 
 internal sealed class AccountService : IAccountService
 {
-    private const int PasswordHashIterations = 210_000;
+    private static readonly Lazy<string> DummyPasswordHash =
+        new(() => PasswordHasher.HashPassword(Guid.NewGuid().ToString("N")));
 
     private readonly IAccountRepository _accounts;
     private readonly IAuditLogger _audit;
@@ -18,13 +17,35 @@ internal sealed class AccountService : IAccountService
         IAccountRepository accounts, IAuditLogger audit, ICurrentActor actor, TimeProvider clock)
         => (_accounts, _audit, _actor, _clock) = (accounts, audit, actor, clock);
 
+    public async Task<Result<AuthenticatedAccount>> AuthenticateAsync(LoginCommand cmd, CancellationToken ct)
+    {
+        var account = await _accounts.FindByEmailAsync(NormalizeEmail(cmd.Email), ct);
+
+        // Always derive a hash, including for an unknown email, so both paths take the same time.
+        var storedHash = account?.PasswordHash ?? DummyPasswordHash.Value;
+        if (!PasswordHasher.Verify(cmd.Password, storedHash) || account is null)
+            return Result.Fail<AuthenticatedAccount>(
+                "auth.invalid_credentials", "Invalid email or password.");
+
+        if (account.Status == AccountStatus.Blocked)
+            return Result.Fail<AuthenticatedAccount>("account.blocked", "Account is blocked.");
+
+        if (PasswordHasher.NeedsRehash(account.PasswordHash))
+        {
+            account.UpdatePasswordHash(PasswordHasher.HashPassword(cmd.Password));
+            await _accounts.SaveChangesAsync(ct);
+        }
+
+        return Result.Ok(new AuthenticatedAccount(account.Id, account.Email, account.Role));
+    }
+
     public async Task<Result<AccountView>> RegisterAsync(RegisterAccountCommand cmd, CancellationToken ct)
     {
         if (cmd.Role is not (AccountRole.Customer or AccountRole.Agent))
             return Result.Fail<AccountView>("account.role_not_allowed",
                 "Only Customer and Agent accounts can be self-registered.");
 
-        var email = cmd.Email.Trim().ToLowerInvariant();
+        var email = NormalizeEmail(cmd.Email);
         var phone = cmd.PhoneNumber.Trim();
 
         if (await _accounts.EmailOrPhoneExistsAsync(email, phone, ct))
@@ -33,7 +54,7 @@ internal sealed class AccountService : IAccountService
 
         var account = new Account(
             Guid.NewGuid(), cmd.FullName, email, phone,
-            HashPassword(cmd.Password),
+            PasswordHasher.HashPassword(cmd.Password),
             cmd.Role, VerificationLevel.Basic, AccountStatus.Active, _clock.GetUtcNow());
 
         var wallet = new Wallet(Guid.NewGuid(), account.Id, 0);
@@ -89,13 +110,7 @@ internal sealed class AccountService : IAccountService
             Guid.NewGuid(), actorOverride ?? _actor.ActorAccountId,
             eventType, "Account", accountId, details, _clock.GetUtcNow()));
 
-    private static string HashPassword(string password)
-    {
-        var salt = RandomNumberGenerator.GetBytes(16);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(
-            password, salt, PasswordHashIterations, HashAlgorithmName.SHA256, 32);
-        return $"{PasswordHashIterations}.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
-    }
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
     private static AccountView ToView(Account a) => new(
         a.Id, a.FullName, a.Email, a.PhoneNumber, a.Role,

@@ -26,7 +26,7 @@ public sealed class ReconciliationApiTests
         using var factory = ApiTestHost.CreateFactory(
             authenticate: true,
             role: "Support",
-            configureServices: services =>
+            configure: services =>
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IReconciliationRepository>();
@@ -91,7 +91,7 @@ public sealed class ReconciliationApiTests
         using var factory = ApiTestHost.CreateFactory(
             authenticate: true,
             role: "Support",
-            configureServices: services =>
+            configure: services =>
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IReconciliationRepository>();
@@ -145,7 +145,7 @@ public sealed class ReconciliationApiTests
         using var factory = ApiTestHost.CreateFactory(
             authenticate: true,
             role: "Admin",
-            configureServices: services =>
+            configure: services =>
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IReconciliationRepository>();
