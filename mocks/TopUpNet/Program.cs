@@ -12,6 +12,8 @@ var behavior = new MockBehavior
     Mode = Enum.Parse<CallbackMode>(app.Configuration.GetValue("Mock:CallbackMode", "Success")!, true)
 };
 
+const decimal minimumAmount = 5m;
+
 string callbackUrl = app.Configuration.GetValue("Mock:CallbackUrl", "http://localhost:8080/api/v1/callbacks/topupnet")!;
 var clientFactory = app.Services.GetRequiredService<IHttpClientFactory>();
 var topUps = new ConcurrentDictionary<string, TopUp>();
@@ -42,14 +44,14 @@ app.MapPost("/admin/callbacks/{reference}/resend", async (string reference) =>
 
 app.MapPost("/topups", (TopUpRequest request) =>
 {
-    bool hasTarget = !string.IsNullOrWhiteSpace(request.PhoneNumber) || !string.IsNullOrWhiteSpace(request.LandlineNumber);
-
-    if (string.IsNullOrWhiteSpace(request.Reference) || !hasTarget || request.Amount < 10m)
+    if (string.IsNullOrWhiteSpace(request.PaymentReference)
+        || string.IsNullOrWhiteSpace(request.Subscriber)
+        || request.Amount < minimumAmount)
     {
-        return Results.BadRequest(new TopUpReply("refused", null, "Invalid top-up request"));
+        return Results.Ok(new TopUpReply("refused", null, "Invalid top-up request"));
     }
 
-    string reference = request.Reference;
+    string reference = request.PaymentReference;
     TopUp created = new(reference, $"TN-{Guid.NewGuid():N}", $"EVT-{Guid.NewGuid():N}");
 
     if (topUps.TryAdd(reference, created))
@@ -57,12 +59,12 @@ app.MapPost("/topups", (TopUpRequest request) =>
         Schedule(created);
     }
 
-    return Results.Accepted(value: new TopUpReply("accepted", topUps[reference].TransactionId, null));
+    return Results.Accepted(value: new TopUpReply("accepted", topUps[reference].TopUpId, null));
 });
 
 app.MapGet("/topups/{reference}", (string reference) =>
     topUps.TryGetValue(reference, out TopUp? topUp)
-        ? Results.Ok(new TopUpReply(topUp.Status, topUp.TransactionId, null))
+        ? Results.Ok(new TopUpReply(topUp.Status, topUp.TopUpId, null))
         : Results.NotFound(new TopUpReply("not_found", null, "Payment not found")));
 
 app.Run();
@@ -94,8 +96,8 @@ async Task SendAsync(TopUp topUp)
     HttpClient client = clientFactory.CreateClient();
     CallbackPayload payload = new(
         topUp.EventId,
-        topUp.Reference,
-        topUp.TransactionId,
+        topUp.PaymentReference,
+        topUp.TopUpId,
         topUp.Status,
         topUp.Status == "failed" ? "Top-up failed at TopUpNet" : null);
 
@@ -132,18 +134,18 @@ class MockBehavior
     public CallbackMode Mode { get; set; }
 }
 
-class TopUp(string reference, string transactionId, string eventId)
+class TopUp(string paymentReference, string topUpId, string eventId)
 {
-    public string Reference { get; } = reference;
-    public string TransactionId { get; } = transactionId;
+    public string PaymentReference { get; } = paymentReference;
+    public string TopUpId { get; } = topUpId;
     public string EventId { get; } = eventId;
     public string Status { get; set; } = "pending";
 }
 
 record BehaviorUpdate(int? CallbackDelayMs, CallbackMode? Mode);
 
-record TopUpRequest(string? Reference, string? PhoneNumber, string? LandlineNumber, decimal Amount);
+record TopUpRequest(string? PaymentReference, string? Subscriber, decimal Amount);
 
-record TopUpReply(string Status, string? TransactionId, string? Reason);
+record TopUpReply(string Status, string? TopUpId, string? Reason);
 
-record CallbackPayload(string EventId, string Reference, string TransactionId, string Status, string? Reason);
+record CallbackPayload(string EventId, string PaymentReference, string TopUpId, string Status, string? Reason);
