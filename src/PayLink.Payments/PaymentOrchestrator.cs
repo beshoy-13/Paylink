@@ -471,6 +471,8 @@ public sealed class PaymentOrchestrator
                 ex,
                 "Hold release after confirmed failure threw. PaymentId={PaymentId}",
                 payment.Id);
+            await PublishFailedEventAsync(payment);
+            return reason;
         }
 
         if (release is not null && release.Succeeded)
@@ -501,6 +503,7 @@ public sealed class PaymentOrchestrator
                 "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
                 payment.Id,
                 release.Failure);
+            await PublishFailedEventAsync(payment);
         }
 
         return reason;
@@ -535,6 +538,15 @@ public sealed class PaymentOrchestrator
 
         return reason;
     }
+
+    private Task PublishFailedEventAsync(Payment payment) =>
+        PublishEventAsync(new PaymentFailedIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.TotalAmount.Amount,
+            payment.FailureReason ?? "The payment could not be completed.",
+            DateTimeOffset.UtcNow));
 
     private async Task PublishEventAsync<TEvent>(TEvent domainEvent)
         where TEvent : class
