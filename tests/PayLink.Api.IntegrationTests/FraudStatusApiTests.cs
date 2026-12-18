@@ -1,18 +1,21 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Testcontainers.PostgreSql;
+
 using PayLink.Infrastructure.Persistence;
+
+using Testcontainers.PostgreSql;
 
 namespace PayLink.Api.IntegrationTests;
 
 public sealed class FraudStatusApiTests : IAsyncLifetime
 {
     private const string Url = "/api/v1/accounts/a0000000-0000-0000-0000-000000000001/fraud-status";
-
+    [Obsolete]
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
@@ -74,7 +77,7 @@ public sealed class FraudStatusApiTests : IAsyncLifetime
     public async Task FraudStatus_UnknownAccount_ReturnsNotFound()
     {
         var url = $"/api/v1/accounts/{Guid.NewGuid()}/fraud-status";
-        using var response = await _client.GetAsync(url);              
+        using var response = await _client.GetAsync(url);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -82,11 +85,11 @@ public sealed class FraudStatusApiTests : IAsyncLifetime
     public async Task FraudStatus_ExistingAccount_ReturnsStatus()
     {
         Guid id = await RegisterAccountAsync();
-        using var response = await _client.GetAsync(              
+        using var response = await _client.GetAsync(
             $"/api/v1/accounts/{id}/fraud-status");
 
-            var body = await response.Content.ReadAsStringAsync();
-    Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode}: {body}");
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode}: {body}");
 
         // Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

@@ -12,7 +12,7 @@ internal sealed class TopUpService(
 {
     public Task<Result<TopUpOutcome>> TopUpByCardAsync(
         Guid accountId, Money amount, string cardToken, string idempotencyKey, CancellationToken ct = default) =>
-        RunAsync(accountId, amount, TopUpMethod.Card, agentId: null, cardToken, idempotencyKey);   
+        RunAsync(accountId, amount, TopUpMethod.Card, agentId: null, cardToken, idempotencyKey);
 
     public async Task<Result<TopUpOutcome>> TopUpByAgentCashAsync(
         Guid accountId, Guid agentId, Money amount, string idempotencyKey, CancellationToken ct = default)
@@ -49,8 +49,8 @@ internal sealed class TopUpService(
         WalletResult result = await wallet.TopUpAsync(
             topUpId, walletId.Value, amount, method, agentId, reference);
 
-        if (!result.Succeeded)                                        
-            return Map(result.Failure);                                
+        if (!result.Succeeded)
+            return Map(result.Failure);
 
         var balances = await wallet.GetBalancesAsync(walletId.Value);
         return Result.Ok(new TopUpOutcome(

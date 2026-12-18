@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-using PayLink.Infrastructure.Persistence;
 using PayLink.Accounts;
+using PayLink.Infrastructure.Persistence;
 
 using Testcontainers.PostgreSql;
 
