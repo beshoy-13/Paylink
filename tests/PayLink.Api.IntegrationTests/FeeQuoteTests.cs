@@ -12,7 +12,8 @@ public sealed class FeeQuoteTests
     [Fact]
     public async Task Quote_ValidAmount_ReturnsOriginalAmountFeeAndTotal()
     {
-        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer");
+        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer")
+            .WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:PayLink", string.Empty));
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(
@@ -32,7 +33,8 @@ public sealed class FeeQuoteTests
     [InlineData("1.001")]
     public async Task Quote_InvalidAmount_ReturnsBadRequest(string amount)
     {
-        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer");
+        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer")
+            .WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:PayLink", string.Empty));
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(
@@ -44,7 +46,8 @@ public sealed class FeeQuoteTests
     [Fact]
     public async Task Quote_UnconfiguredService_ReturnsNotFound()
     {
-        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer");
+        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer")
+            .WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:PayLink", string.Empty));
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(

@@ -34,7 +34,7 @@ public static class DependencyInjection
         var connectionString =
             configuration.GetConnectionString("PayLink");
 
-        services.AddDbContext<PayLinkDbContext>(options =>
+        services.AddDbContextFactory<PayLinkDbContext>(options =>
         {
             options.UseNpgsql(connectionString);
         });
@@ -143,21 +143,27 @@ public static class DependencyInjection
         services.TryAddSingleton(
             TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo"));
 
-        services.AddSingleton<IFeeStrategyResolver>(sp =>
+        bool hasPayLinkConnectionString = !string.IsNullOrWhiteSpace(connectionString);
+        services.AddSingleton(sp =>
             new ConfiguredFeeStrategyResolver(
                 configuration.GetSection("Fees:Services"),
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<TimeZoneInfo>(),
-                sp.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>()));
+                sp.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>(),
+                hasPayLinkConnectionString
+                    ? sp.GetRequiredService<IDbContextFactory<PayLinkDbContext>>()
+                    : null));
+        services.AddSingleton<IFeeStrategyResolver>(
+            sp => sp.GetRequiredService<ConfiguredFeeStrategyResolver>());
 
         // Audit Event
         services.AddScoped<IAuditLogger, EfAuditLogger>();
 
 
 
-// for reconciliation
-services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
-services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
+        // for reconciliation
+        services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
+        services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
         return services;
     }
 }
