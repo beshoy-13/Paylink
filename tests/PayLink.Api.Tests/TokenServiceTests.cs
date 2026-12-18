@@ -103,6 +103,19 @@ public sealed class TokenServiceTests
         Options.Validate();
     }
 
+    [Fact]
+    public void JwtOptions_RejectsPlaceholderKey_UnlessExplicitlyAllowed()
+    {
+        var placeholder = new JwtOptions
+        {
+            Issuer = "issuer", Audience = "audience",
+            Key = "change_me_at_least_32_bytes_long_dummy_key_value"
+        };
+
+        Assert.Throws<InvalidOperationException>(() => placeholder.Validate());
+        placeholder.Validate(allowPlaceholderKey: true);      // Development: no exception
+    }
+
     private static (ClaimsPrincipal Principal, JwtSecurityToken Token) ReadToken(string token, JwtOptions options)
     {
         var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };

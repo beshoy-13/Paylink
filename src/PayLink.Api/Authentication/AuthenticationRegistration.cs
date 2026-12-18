@@ -21,11 +21,12 @@ public static class AuthenticationRegistration
     public static IServiceCollection AddPayLinkAuthentication(
         this IServiceCollection services,
         IConfiguration configuration,
-        bool skipConfigurationValidation = false)
+        bool skipConfigurationValidation = false,
+        bool allowPlaceholderKey = false)
     {
         var jwt = configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
         if (!skipConfigurationValidation)
-            jwt.Validate();
+            jwt.Validate(allowPlaceholderKey);
 
         services.AddSingleton(jwt);
         services.AddScoped<ITokenService, TokenService>();

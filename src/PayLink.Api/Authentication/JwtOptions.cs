@@ -10,8 +10,9 @@ public sealed class JwtOptions
     public string Audience { get; init; } = string.Empty;
     public string Key { get; init; } = string.Empty;
     public int AccessTokenMinutes { get; init; } = 15;
+    private const string PlaceholderMarker = "change_me";
 
-    public void Validate()
+    public void Validate(bool allowPlaceholderKey = false)
     {
         if (string.IsNullOrWhiteSpace(Issuer))
             throw new InvalidOperationException("Jwt:Issuer must be configured.");
@@ -25,5 +26,10 @@ public sealed class JwtOptions
 
         if (AccessTokenMinutes <= 0)
             throw new InvalidOperationException("Jwt:AccessTokenMinutes must be greater than zero.");
+        
+        if (!allowPlaceholderKey &&                            
+        Key.Contains(PlaceholderMarker, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "Jwt:Key is still the placeholder value. Set a real secret (JWT_KEY) outside Development.");
     }
 }
