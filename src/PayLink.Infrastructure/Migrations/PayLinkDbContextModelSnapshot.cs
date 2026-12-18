@@ -405,6 +405,7 @@ namespace PayLink.Infrastructure.Migrations
                     b.ToTable("wallets", (string)null);
                 });
 
+<<<<<<< HEAD
             modelBuilder.Entity("PayLink.Infrastructure.Fees.FeeConfiguration", b =>
                 {
                     b.Property<Guid>("BillerServiceId")
@@ -430,11 +431,15 @@ namespace PayLink.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("PayLink.Notifications.Notification", b =>
+=======
+            modelBuilder.Entity("PayLink.BillerIntegration.BillerCallbackEvent", b =>
+>>>>>>> b0373e7b2a9b49feb3714326a9d58d683d5b84b4
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+<<<<<<< HEAD
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid");
 
@@ -481,6 +486,30 @@ namespace PayLink.Infrastructure.Migrations
                         .HasFilter("\"PaymentId\" IS NOT NULL");
 
                     b.ToTable("notifications", (string)null);
+=======
+                    b.Property<Guid>("BillerIntegrationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalEventId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("PaymentReference")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BillerIntegrationId", "ExternalEventId")
+                        .IsUnique();
+
+                    b.ToTable("biller_callback_events", (string)null);
+>>>>>>> b0373e7b2a9b49feb3714326a9d58d683d5b84b4
                 });
 
             modelBuilder.Entity("PayLink.Payments.Payment", b =>
