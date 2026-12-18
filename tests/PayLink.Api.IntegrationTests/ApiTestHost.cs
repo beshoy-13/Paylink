@@ -24,6 +24,8 @@ internal static class ApiTestHost
         IDictionary<string, string?>? configuration = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.UseSetting("Database:MigrateOnStartup", "false");
+
             if (configuration is not null)
             {
                 foreach (KeyValuePair<string, string?> setting in configuration)
