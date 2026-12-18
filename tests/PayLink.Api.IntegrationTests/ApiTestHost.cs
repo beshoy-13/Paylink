@@ -15,14 +15,34 @@ internal static class ApiTestHost
 {
     private const string TestAuthenticationScheme = "IntegrationTest";
 
+    // Seeded test account used when a test does not pass its own account id.
+    private static readonly Guid DefaultAccountId = Guid.Parse("b0000000-0000-0000-0000-000000000002");
+
     public static WebApplicationFactory<Program> CreateFactory(
         bool authenticate = false,
         string? role = null,
-        Action<IServiceCollection>? configureServices = null) =>
+        Guid? accountId = null,
+        Action<IServiceCollection>? configureServices = null,
+        IDictionary<string, string?>? configuration = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            // Tests that need a schema migrate their own container.
+            builder.UseSetting("Database:MigrateOnStartup", "false");
+
+            if (configuration is not null)
+            {
+                foreach (KeyValuePair<string, string?> setting in configuration)
+                {
+                    builder.UseSetting(setting.Key, setting.Value);
+                }
+            }
+
             builder.ConfigureTestServices(services =>
             {
                 services.AddLogging(logging => logging.ClearProviders());
+
+                // Swap services without touching existing tests.
+                configureServices?.Invoke(services);
 
                 if (authenticate)
                 {
@@ -35,16 +55,21 @@ internal static class ApiTestHost
                         })
                         .AddScheme<IntegrationTestAuthenticationOptions, IntegrationTestAuthenticationHandler>(
                             TestAuthenticationScheme,
-                            options => options.Role = role);
+                            options =>
+                            {
+                                options.Role = role;
+                                options.AccountId = accountId ?? DefaultAccountId;
+                            });
                 }
-
-                configureServices?.Invoke(services);
-            }));
+            });
+        });
 }
 
 internal sealed class IntegrationTestAuthenticationOptions : AuthenticationSchemeOptions
 {
     public string? Role { get; set; }
+
+    public Guid? AccountId { get; set; }
 }
 
 internal sealed class IntegrationTestAuthenticationHandler(
@@ -55,7 +80,7 @@ internal sealed class IntegrationTestAuthenticationHandler(
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        List<Claim> claims = [new(ClaimTypes.NameIdentifier, "integration-test-user")];
+        List<Claim> claims = [new(ClaimTypes.NameIdentifier, Options.AccountId!.Value.ToString())];
         if (Options.Role is not null)
         {
             claims.Add(new Claim(ClaimTypes.Role, Options.Role));

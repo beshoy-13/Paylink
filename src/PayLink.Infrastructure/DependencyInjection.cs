@@ -40,13 +40,17 @@ public static class DependencyInjection
         });
 
         // each request gets its own database connection
+        services.AddScoped<IAccountRepository, EfAccountRepository>();
         services.AddScoped<IWalletRepository, WalletRepository>();
+        services.AddWalletApiServices();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
         services.AddScoped<EfPaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<EfPaymentStore>());
         services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
 
         services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
+        services.AddSingleton<CairoDayCalculator>();
+        services.AddScoped<IFraudStatusQuery, FraudStatusQuery>();
         services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddSingleton<PaymentLimitOptions>(provider =>
         {
