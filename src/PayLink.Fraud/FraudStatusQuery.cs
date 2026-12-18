@@ -12,7 +12,7 @@ public sealed class FraudStatusQuery(
     CairoDayCalculator cairoDay,
     TimeProvider clock) : IFraudStatusQuery
 {
-    public async Task<Result<FraudStatus>> GetAsync(Guid accountId, CancellationToken ct = default)
+    public async Task<Result<FraudStatus>?> GetAsync(Guid accountId, CancellationToken ct = default)
     {
         DateTimeOffset now = clock.GetUtcNow();
 

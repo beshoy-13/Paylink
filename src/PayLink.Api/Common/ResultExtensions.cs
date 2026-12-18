@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+
 using PayLink.SharedKernel;
 
 namespace PayLink.Api.Common;
@@ -9,11 +10,11 @@ public static class ResultExtensions
     {
         var status = result.Error.Code switch
         {
-            "account.not_found"        => StatusCodes.Status404NotFound,
-            "account.blocked"          => StatusCodes.Status403Forbidden,
-            "account.duplicate"        => StatusCodes.Status409Conflict,
+            "account.not_found" => StatusCodes.Status404NotFound,
+            "account.blocked" => StatusCodes.Status403Forbidden,
+            "account.duplicate" => StatusCodes.Status409Conflict,
             "account.role_not_allowed" => StatusCodes.Status400BadRequest,
-            _                          => StatusCodes.Status422UnprocessableEntity
+            _ => StatusCodes.Status422UnprocessableEntity
         };
 
         return controller.Problem(

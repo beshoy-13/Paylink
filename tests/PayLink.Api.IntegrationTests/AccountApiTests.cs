@@ -11,8 +11,14 @@ public sealed class AccountsApiTests
     {
         using var response = await ApiRequests.SendAsync(
             role: null, HttpMethod.Post, "/api/v1/accounts",
-            new { fullName = "", email = "sara@example.com", phoneNumber = "+201001234567",
-                  password = "Passw0rd!", role = "Customer" });
+            new
+            {
+                fullName = "",
+                email = "sara@example.com",
+                phoneNumber = "+201001234567",
+                password = "Passw0rd!",
+                role = "Customer"
+            });
 
         Console.WriteLine(await response.Content.ReadAsStringAsync());
 
@@ -27,8 +33,14 @@ public sealed class AccountsApiTests
     {
         using var response = await ApiRequests.SendAsync(
             role: null, HttpMethod.Post, "/api/v1/accounts",
-            new { fullName = "Sara Ali", email = "sara@example.com", phoneNumber = "+201001234567",
-                  password = "Passw0rd!", role });
+            new
+            {
+                fullName = "Sara Ali",
+                email = "sara@example.com",
+                phoneNumber = "+201001234567",
+                password = "Passw0rd!",
+                role
+            });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

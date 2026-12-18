@@ -1,16 +1,20 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Testcontainers.PostgreSql;
+
 using PayLink.Infrastructure.Persistence;
+
+using Testcontainers.PostgreSql;
 
 namespace PayLink.Api.IntegrationTests;
 
 public sealed class TopUpPersistenceTests : IAsyncLifetime
 {
+    [Obsolete]
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
@@ -86,7 +90,7 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        Assert.Equal(100m, await AvailableAsync(id));      
+        Assert.Equal(100m, await AvailableAsync(id));
     }
 
     [Fact]

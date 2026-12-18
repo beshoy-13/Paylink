@@ -1,12 +1,13 @@
 using Microsoft.EntityFrameworkCore;
+
 using PayLink.Accounts;
 using PayLink.Infrastructure.Persistence;
 
-namespace PayLink.Infrastructure.Repositories;    
+namespace PayLink.Infrastructure.Repositories;
 
 internal sealed class EfAccountRepository : IAccountRepository
 {
-    private readonly PayLinkDbContext _db;               
+    private readonly PayLinkDbContext _db;
     public EfAccountRepository(PayLinkDbContext db) => _db = db;
 
     public Task<Account?> FindAsync(Guid id, CancellationToken ct)

@@ -1,7 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PayLink.Api.Common;
+
 using PayLink.Accounts;
+using PayLink.Api.Common;
 using PayLink.SharedKernel;
 
 namespace PayLink.Api.Controllers.Accounts;

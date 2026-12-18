@@ -28,8 +28,8 @@ public sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEven
         builder.Property(e => e.Details)
             .HasColumnType("jsonb")
             .HasConversion(
-                v => ToJsonOrNull(v),   
-                v => v);                
+                v => ToJsonOrNull(v),
+                v => v);
 
         builder.Property(e => e.CreatedAt)
             .IsRequired();

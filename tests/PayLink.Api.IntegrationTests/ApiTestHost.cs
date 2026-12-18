@@ -24,7 +24,7 @@ internal static class ApiTestHost
 
                 //swap services without touching existing tests
                 configure?.Invoke(services);
-                
+
                 if (authenticate)
                 {
                     services

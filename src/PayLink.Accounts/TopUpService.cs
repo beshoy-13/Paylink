@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+
 using PayLink.SharedKernel;
 
 namespace PayLink.Accounts;
@@ -50,14 +51,14 @@ internal sealed class TopUpService(
 
     private static Result<TopUpOutcome> Map(WalletFailure failure) => failure switch
     {
-        WalletFailure.InvalidAmount      => Result.Fail<TopUpOutcome>("request.invalid_amount", "Amount must be greater than zero."),
-        WalletFailure.WalletNotFound     => Result.Fail<TopUpOutcome>("account.not_found", "The account was not found."),
-        WalletFailure.AccountBlocked     => Result.Fail<TopUpOutcome>("account.blocked", "The account is blocked."),
-        WalletFailure.NotAnAgent         => Result.Fail<TopUpOutcome>("agent.invalid", "The agent is not valid for this top-up."),
-        WalletFailure.CardDeclined       => Result.Fail<TopUpOutcome>("card.declined", "The card was declined."),
-        WalletFailure.InsufficientFunds  => Result.Fail<TopUpOutcome>("agent.insufficient_funds", "The agent wallet cannot cover this amount."),
-        WalletFailure.TopUpMismatch      => Result.Fail<TopUpOutcome>("idempotency.conflict", "This Idempotency-Key was already used with different details."),
-        WalletFailure.ConcurrentUpdate   => Result.Fail<TopUpOutcome>("wallet.concurrent_update", "Please retry."),
-        _                                => Result.Fail<TopUpOutcome>("wallet.error", "The top-up failed."),
+        WalletFailure.InvalidAmount => Result.Fail<TopUpOutcome>("request.invalid_amount", "Amount must be greater than zero."),
+        WalletFailure.WalletNotFound => Result.Fail<TopUpOutcome>("account.not_found", "The account was not found."),
+        WalletFailure.AccountBlocked => Result.Fail<TopUpOutcome>("account.blocked", "The account is blocked."),
+        WalletFailure.NotAnAgent => Result.Fail<TopUpOutcome>("agent.invalid", "The agent is not valid for this top-up."),
+        WalletFailure.CardDeclined => Result.Fail<TopUpOutcome>("card.declined", "The card was declined."),
+        WalletFailure.InsufficientFunds => Result.Fail<TopUpOutcome>("agent.insufficient_funds", "The agent wallet cannot cover this amount."),
+        WalletFailure.TopUpMismatch => Result.Fail<TopUpOutcome>("idempotency.conflict", "This Idempotency-Key was already used with different details."),
+        WalletFailure.ConcurrentUpdate => Result.Fail<TopUpOutcome>("wallet.concurrent_update", "Please retry."),
+        _ => Result.Fail<TopUpOutcome>("wallet.error", "The top-up failed."),
     };
 }

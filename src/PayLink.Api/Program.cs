@@ -1,13 +1,13 @@
 using Microsoft.AspNetCore.Authentication;
 
 using PayLink.Accounts;
+using PayLink.Api.Common;
 using PayLink.Api.Infrastructure;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Billers;
 using PayLink.SharedKernel;
-using PayLink.Api.Common;
 
 var builder = WebApplication.CreateBuilder(args);
 

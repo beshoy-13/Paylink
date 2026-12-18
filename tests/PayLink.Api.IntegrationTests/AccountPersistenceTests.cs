@@ -1,17 +1,21 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Testcontainers.PostgreSql;
+
 using PayLink.Infrastructure.Persistence;
-using Microsoft.AspNetCore.SignalR.Protocol;
+
+using Testcontainers.PostgreSql;
 
 namespace PayLink.Api.IntegrationTests;
 
 public sealed class AccountsPersistenceTests : IAsyncLifetime
 {
+    [Obsolete]
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
