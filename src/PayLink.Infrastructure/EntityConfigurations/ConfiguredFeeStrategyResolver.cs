@@ -8,7 +8,7 @@ using Microsoft.Extensions.Primitives;
 using PayLink.Fees;
 using PayLink.SharedKernel;
 
-// configuration dto 
+// configuration dto
 
 /// <summary>
 /// Reads the fee rules from configuration and builds one strategy per biller service.
@@ -46,7 +46,7 @@ internal sealed class ConfiguredFeeStrategyResolver : IFeeStrategyResolver, IDis
 
     public void Dispose() => _reload.Dispose();
 
-    // subscribes to the config of strategies, so that it knows when a new one changes 
+    // subscribes to the config of strategies, so that it knows when a new one changes
     private void Reload()
     {
         try
