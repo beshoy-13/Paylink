@@ -405,6 +405,36 @@ namespace PayLink.Infrastructure.Migrations
                     b.ToTable("wallets", (string)null);
                 });
 
+            modelBuilder.Entity("PayLink.BillerIntegration.BillerCallbackEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BillerIntegrationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalEventId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("PaymentReference")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BillerIntegrationId", "ExternalEventId")
+                        .IsUnique();
+
+                    b.ToTable("biller_callback_events", (string)null);
+                });
+
             modelBuilder.Entity("PayLink.Payments.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -448,11 +478,6 @@ namespace PayLink.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
-                    b.Property<int>("ReleaseAttempts")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0);
-
                     b.Property<Guid?>("RecoveryClaimToken")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
@@ -463,6 +488,11 @@ namespace PayLink.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset?>("RecoveryLeaseExpiresAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ReleaseAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<decimal>("TotalAmount")
                         .HasColumnType("numeric(18,2)");

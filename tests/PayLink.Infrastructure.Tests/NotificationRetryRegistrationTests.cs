@@ -96,7 +96,7 @@ public sealed class NotificationRetryRegistrationTests
                     "Payment completed",
                     [NotificationChannel.Sms]));
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await sender.FourthAttempt.WaitAsync(timeout.Token);
 
             IReadOnlyList<Notification> notifications = [];

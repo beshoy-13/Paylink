@@ -9,17 +9,17 @@ namespace PayLink.BillerIntegration;
 public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
 {
     private const string MeterField = "meterNumber";
-    private const string NotFoundStatus = "not_found";
+    private const string NotFoundResult = "NOT_FOUND";
 
     public string BillerCode => "ELECTROCO";
 
     public async Task<BillInquiryResult> InquireAsync(BillInquiryRequest request, CancellationToken cancellationToken = default)
     {
-        string meterNumber = Uri.EscapeDataString(request.Fields[MeterField]);
+        string customerNumber = Uri.EscapeDataString(request.Fields[MeterField]);
 
         try
         {
-            using HttpResponseMessage response = await httpClient.GetAsync($"bills/{meterNumber}", cancellationToken);
+            using HttpResponseMessage response = await httpClient.GetAsync($"v2/bills/{customerNumber}", cancellationToken);
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
@@ -30,12 +30,12 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
 
             ElectroCoBill? bill = await response.Content.ReadFromJsonAsync<ElectroCoBill>(cancellationToken);
 
-            if (bill?.Amount is null)
+            if (bill?.AmountDue is null)
             {
                 return new BillInquiryResult(false, Money.Zero, "Biller returned no amount");
             }
 
-            return new BillInquiryResult(true, Money.Of(bill.Amount.Value), null);
+            return new BillInquiryResult(true, Money.Of(bill.AmountDue.Value), null);
         }
         catch (Exception exception) when (IsBillerFailure(exception, cancellationToken))
         {
@@ -48,7 +48,7 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
         ElectroCoPaymentBody body = new(request.PaymentReference, request.Fields[MeterField], request.Amount.Amount);
 
         return ReadPaymentAsync(
-            () => httpClient.PostAsJsonAsync("payments", body, cancellationToken),
+            () => httpClient.PostAsJsonAsync("v2/payments", body, cancellationToken),
             false,
             cancellationToken);
     }
@@ -58,7 +58,7 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
         string reference = Uri.EscapeDataString(paymentReference);
 
         return ReadPaymentAsync(
-            () => httpClient.GetAsync($"payments/{reference}", cancellationToken),
+            () => httpClient.GetAsync($"v2/payments/{reference}", cancellationToken),
             true,
             cancellationToken);
     }
@@ -76,8 +76,8 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
             {
                 ElectroCoPaymentReply? missing = await response.Content.ReadFromJsonAsync<ElectroCoPaymentReply>(cancellationToken);
 
-                return missing?.Status == NotFoundStatus
-                    ? new BillerPaymentResult(BillerPaymentStatus.NotFound, null, missing.Reason ?? "Payment not found at biller")
+                return missing?.Result == NotFoundResult
+                    ? new BillerPaymentResult(BillerPaymentStatus.NotFound, null, missing.Message ?? "Payment not found at biller")
                     : NoUsableAnswer();
             }
 
@@ -90,16 +90,16 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
                 return NoUsableAnswer();
             }
 
-            BillerPaymentStatus status = reply.Status switch
+            BillerPaymentStatus status = reply.Result switch
             {
-                "succeeded" => BillerPaymentStatus.Succeeded,
-                "refused" => BillerPaymentStatus.Refused,
-                "accepted" or "processing" or "pending" => BillerPaymentStatus.Accepted,
-                NotFoundStatus => BillerPaymentStatus.NotFound,
+                "SUCCESS" => BillerPaymentStatus.Succeeded,
+                "REJECTED" => BillerPaymentStatus.Refused,
+                "PENDING" => BillerPaymentStatus.Accepted,
+                NotFoundResult => BillerPaymentStatus.NotFound,
                 _ => BillerPaymentStatus.Unknown
             };
 
-            return new BillerPaymentResult(status, reply.BillerReference, reply.Reason);
+            return new BillerPaymentResult(status, reply.TransactionId, reply.Message);
         }
         catch (Exception exception) when (IsBillerFailure(exception, cancellationToken))
         {

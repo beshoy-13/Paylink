@@ -40,6 +40,7 @@ builder.Services.AddAuthorization();
 // builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddAccountsModule(builder.Configuration);
 builder.Services.AddBillerIntegration(builder.Configuration);
+builder.Services.AddBillerCallbacks();
 
 var app = builder.Build();
 
