@@ -2,56 +2,88 @@
 
 Applies to ADR-0001 to ADR-0004: a hexagonal modular monolith, one PostgreSQL database, ports plus events between modules, and a RabbitMQ broker for Notifications and Reconciliation.
 
-**Evidence status:** the numbers below are targets from the brief and design estimates. Anything marked _measured_ must be filled in from a real run before submission. Do not submit estimates as results.
+**Evidence status:** claims below distinguish implemented behavior and passing tests from future targets. No load or uptime measurement exists in the repository; throughput and latency values must not be presented as measured results.
 
-## 1. Performance (target: 100 payments/s sustained for 60 s against the mock billers)
+## 1. Performance
 
-**Where time goes in one payment:** idempotency lookup, catalog check, fraud checks, fee calculation, hold (database write), biller call, then completion (database write). All module calls are in-process. The only slow steps are the two wallet writes and the biller call.
+**Brief target.** The requirement is to sustain 100 payments/s for 60 seconds. This is a target, not a measured result.
 
-**Main bottleneck: the wallet.** Every payment writes ledger entries for one wallet. Optimistic concurrency keeps balances correct (no negative balance, hard case 4), but two payments on the same wallet at the same moment will conflict and one must retry or be rejected. Different customers do not conflict, so a load test spread over many wallets scales; a test using one wallet will not and is not the real workload.
+**Verified implementation characteristics**
 
-**Second risk: the biller call.** ElectroCo is fast (under 1 s) but AquaCo takes 2 to 4 s and the timeout is 10 s. A held thread per slow call limits throughput if calls are synchronous. The call must be `async` all the way down, and the HTTP client needs a timeout of 10 s so a slow biller cannot hold resources.
+- `PaymentOrchestrator` performs the payment workflow in one process: idempotency lookup, catalog and fraud checks, fee calculation, wallet hold, the biller HTTP call, and settlement.
+- The biller call is awaited asynchronously and uses a 10-second `PaymentProcessingOptions.BillerTimeout`. The orchestrator makes one biller attempt; timeout or communication uncertainty is recorded as `Unknown`, and recovery performs the later re-query.
+- Wallet hold, release, and final-charge operations are retried up to three times after optimistic-concurrency or unique-hold races.
+- Wallet balances are calculated from ledger entries rather than overwritten directly.
+- Notification delivery is outside the payment orchestration path after ADR-0004, through RabbitMQ consumers and the EF Core bus outbox.
 
-**Design decisions that help**
+**Verified concurrency evidence**
 
-- Balances are computed from the ledger. For a customer with a long history this gets slower, so the load test must use realistic ledger sizes. If it is too slow, the fix is a snapshot or a cached balance entry in the same transaction, never an overwritten balance (FR-5).
-- Notifications no longer run inside the payment request after ADR-0004, so SMS latency does not count.
+- `PayLink.Infrastructure.Tests.WalletConcurrencyTests.PlaceHold_TwoAtOnce_OnlyOneSucceedsAndBalanceNeverGoesNegative` runs 20 concurrent PostgreSQL scenarios and asserts one success, one insufficient-funds result, a 40 EGP available balance, and a 60 EGP held balance.
+- `ReleaseAndComplete_AtOnce_OnlyOneSucceeds` verifies that release and completion cannot both write a closing ledger entry.
+- Payment integration tests verify that timeout marks a payment `Unknown` and preserves the wallet hold.
 
-**How to measure:** k6 or NBomber, 100 requests/s for 60 s, many wallets, ElectroCo mock at normal latency. Record p50, p95, p99, error rate and database CPU. _Measured result: \_\_\_\__
+**Not measured**
+
+The repository does not contain a k6/NBomber run or recorded p50, p95, p99, throughput, database CPU, or error-rate result. The mock biller delays and Docker biller deployment are configurable, but no benchmark evidence establishes 100 payments/s or a 60-second sustained run.
+
+**To add a valid performance claim**
+
+Run the real Compose deployment with many independent wallets, fixed mock-biller behavior, and 100 requests/s for 60 seconds. Record p50/p95/p99 latency, throughput, error rate, PostgreSQL CPU, and RabbitMQ/API resource usage. Report the exact environment, seed data, biller delay, and test command.
 
 ## 2. Availability
 
-**Failure isolation (NFR-3):** each biller sits behind its own adapter with a 10 s timeout. If ElectroCo is down, its payments become `Unknown` with the hold kept, and AquaCo and TopUpNet payments keep completing. Test: stop the ElectroCo mock, then pay an AquaCo bill.
+**Verified failure behavior**
 
-**Money safety under failure**
+- A missing or exceptional biller result is treated as `Unknown`, while the wallet hold is kept. The orchestrator does not retry the original biller call inside the request.
+- `PaymentRecoverySchedule` re-queries due payments at cumulative offsets of 1, 5, and 15 minutes. A 2-minute recovery lease protects an active re-query, and the 30-second default sweep batch has a 50-payment limit.
+- Failed hold release is retried separately, up to five attempts with a 1-minute retry delay; the payment remains in `Failed` for manual intervention after the limit.
+- Idempotency stores, payment state, wallet holds, audit records, and EF Core bus-outbox records are persisted in PostgreSQL.
+- PostgreSQL and RabbitMQ each have a Docker health check. PostgreSQL and RabbitMQ data use named volumes.
+- MassTransit endpoints use a three-attempt exponential retry policy. Notification attempts have a maximum of three retries and a one-minute default retry interval.
+- Notification delivery deduplicates by payment, template, and channel; the messaging tests verify duplicate outcomes do not add duplicate notifications.
 
-- Hold before the biller call, so a crash never charges without reserving.
-- `Unknown` is never refunded automatically. It is re-queried at 1, 5 and 15 minutes, then waits for reconciliation. This favours "never refund wrongly" over "resolve fast".
-- Idempotency keys make client retries safe (hard case 1).
+**Verified test evidence**
 
-**Single points of failure**
-| Component | Impact if it fails | Mitigation |
-|---|---|---|
-| API process | No payments | Restart policy in compose; stateless, so more instances are possible |
-| PostgreSQL | No payments | Accepted for this project. Production would add a replica and backups |
-| RabbitMQ | Notifications and reconciliation events wait; **payments continue** | Queues are durable; consumers catch up on restart |
+- `PaymentRecoveryTests` cover confirmed success/refusal, timeout, communication error, ownership loss, save failure, and repeated release failure.
+- `PaymentEventMessagingTests` verify all four outcome contracts, consumer delivery, duplicate handling, and retry/fault behavior.
+- `PaymentOrchestratorPostgresTests.BillerTimeout_MarksPaymentUnknown_AndKeepsHoldReserved` verifies the uncertainty path against PostgreSQL.
 
-**Known gap:** the monolith is one failure domain, so a bug in one module can take down all of them. We accept this (ADR-0001) and keep the risk low with module tests and isolated adapters.
+**Verified availability limits**
+
+- Docker Compose defines one API container and no API or PostgreSQL replica. It has no deployment restart policy or automatic database failover.
+- PostgreSQL is a single point of failure for payment operations.
+- RabbitMQ is unavailable to notification/reconciliation consumers until the broker returns, although payment state and the outbox can still be stored in PostgreSQL.
+- The monolith is one process and one failure domain. A severe defect in any loaded module can affect the API host.
+- `AddPaymentsModule(...)` is currently commented out in `src/PayLink.Api/Program.cs`, so the full payment orchestration path is not wired into the shipped API host in this state.
+- Fee runtime updates and notifications are not all durable, and Reconciliation production persistence/adapters remain incomplete.
 
 ## 3. Modifiability
 
-**New biller (NFR-4, hard case 8).** Add one `IBillerAdapter` implementation, register it with the factory by biller code, and add configuration and a catalog row. No change to Payments, Wallet, Fees or Notifications. Test: count changed files outside BillerIntegration and configuration in `git diff` (target 0).
+**Verified extension seams**
 
-**ElectroCo v2 (changed field names, piasters instead of pounds, signed requests).** All three changes stay inside the ElectroCo adapter: map the new fields, convert piasters to `Money` at the boundary (divide by 100), and sign outgoing requests. The rest of the system only sees `BillInquiryResult` and `BillerPaymentResult`. The report must list the exact files changed.
+- Payments, Accounts, Catalog, BillerIntegration, Fees, Fraud, Notifications, and Reconciliation are separate projects. The API host and Infrastructure contain the composition adapters.
+- `IBillerAdapter` and `IBillerAdapterFactory` separate payment orchestration from biller protocols. `NewBillerIntegrationTests` adds a `FiberNetAdapter` and verifies it is created by the factory without replacing ElectroCo, AquaCo, or TopUpNet adapters.
+- A biller adapter maps external fields and protocol results inside BillerIntegration. Payments receives `BillInquiryResult` and `BillerPaymentResult` contracts rather than biller-specific HTTP models.
+- `IFeeStrategy` and `INotificationSender` are replaceable interfaces, with fixed, percentage, tiered, and promotion fee implementations in the fee module.
+- EF Core, PostgreSQL, Npgsql, and MassTransit dependencies are concentrated in Infrastructure; domain/application projects do not reference those infrastructure technologies.
 
-**New fee rule or notification channel.** A new `IFeeStrategy` or `INotificationSender`, plus configuration. Existing strategies and senders are untouched.
+**Verified boundary and test evidence**
 
-**What protects this:** project references make an illegal dependency a compile error, and the pull request template asks reviewers to check it.
+- Project references enforce the repository's project dependency graph at compile time.
+- `BillerIntegrationModuleTests` and `NewBillerIntegrationTests` verify adapter registration and factory selection.
+- Orchestrator unit tests verify idempotency, hold/completion behavior, biller outcomes, fraud, fees, and event publication through interfaces rather than infrastructure.
+
+**Implementation compromises**
+
+- The single `PayLinkDbContext` applies all module mappings and is the physical owner of most persisted tables. Logical ownership is not full database isolation.
+- Catalog is configuration-backed, runtime fee updates are not durable across restart, and notification/reconciliation persistence is incomplete.
+- Consumer-owned ports create cross-module references; this is practical but weaker than physically enforced module isolation.
+- One shared deployment unit means changing or extracting a module does not provide independent deployment or scaling today.
 
 ## Trade-offs accepted
 
-| We chose                                     | We gave up                                         |
-| -------------------------------------------- | -------------------------------------------------- |
-| One database and process                     | Independent scaling and fault isolation of modules |
-| Correctness over speed on `Unknown` payments | Faster resolution of stuck payments                |
-| A broker for two modules only                | Simplicity of a single runtime                     |
+| We chose                                    | We gave up                                              |
+| ------------------------------------------- | ------------------------------------------------------- |
+| One database and process                    | Independent scaling and database/module fault isolation |
+| One biller timeout and recovery worker      | Faster resolution of an uncertain biller outcome        |
+| Durable outbox and persisted recovery state | Additional infrastructure, migrations, and operations   |
