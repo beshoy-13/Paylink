@@ -41,6 +41,13 @@ services:
     ports:
       - "5102:8080"
 
+  topupnet:
+    build: ./mocks/TopUpNet
+    environment:
+      Mock__CallbackUrl: http://api:8080/api/v1/callbacks/topupnet
+    ports:
+      - "5103:8080"
+
   api:
     build: .
     depends_on:
@@ -52,6 +59,8 @@ services:
         condition: service_started
       aquaco:
         condition: service_started
+      topupnet:
+        condition: service_started
     environment:
       ConnectionStrings__PayLink: >-
         Host=db;Database=paylink;Username=paylink;Password=${DB_PASSWORD:-paylink_dev}
@@ -62,6 +71,7 @@ services:
       RabbitMq__Password: ${RABBITMQ_PASSWORD:-paylink_dev}
       Billers__ElectroCo__BaseUrl: http://electroco:8080
       Billers__AquaCo__BaseUrl: http://aquaco:8080
+      Billers__TopUpNet__BaseUrl: http://topupnet:8080
     ports:
       - "8080:8080"
 

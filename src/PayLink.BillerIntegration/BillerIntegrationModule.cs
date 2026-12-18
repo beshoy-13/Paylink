@@ -1,6 +1,6 @@
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace PayLink.BillerIntegration;
 
@@ -10,7 +10,11 @@ public static class BillerIntegrationModule
     {
         AddAdapter<ElectroCoAdapter>(services, configuration, "ElectroCo");
         AddAdapter<AquaCoAdapter>(services, configuration, "AquaCo");
+        AddAdapter<TopUpNetAdapter>(services, configuration, "TopUpNet");
 
+        services.AddSingleton(new TopUpNetCallbackSettings(IntegrationId(configuration, "TopUpNet")));
+        services.AddScoped<BillerCallbackService>();
+        services.TryAddScoped<IBillerCallbackSink, LoggingBillerCallbackSink>();
         services.AddScoped<IBillerAdapterFactory, BillerAdapterFactory>();
 
         return services;
@@ -47,5 +51,14 @@ public static class BillerIntegrationModule
         string key = $"Billers:{biller}:BaseUrl";
 
         return new Uri(configuration[key] ?? throw new InvalidOperationException($"Configuration value '{key}' is missing."));
+    }
+
+    private static Guid IntegrationId(IConfiguration configuration, string biller)
+    {
+        string key = $"Billers:{biller}:IntegrationId";
+
+        return Guid.TryParse(configuration[key], out Guid id)
+            ? id
+            : throw new InvalidOperationException($"Configuration value '{key}' must be a GUID.");
     }
 }
