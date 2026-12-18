@@ -6,4 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\PayLink.Payments\PayLink.Payments.csproj" />
+    <ProjectReference Include="..\PayLink.SharedKernel\PayLink.SharedKernel.csproj" />
+  </ItemGroup>
+
 </Project>

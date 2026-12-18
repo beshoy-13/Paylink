@@ -11,16 +11,19 @@ public class WalletBalanceTests(PostgresFixture postgres)
     public async Task GetBalances_AfterTopUpAndHold_ReturnsAvailableAndHeld()
     {
         var (account, wallet) = NewAccountWithWallet();
+        var topUp = new TopUp(
+            Guid.NewGuid(), wallet.Id, account.Id, Money.Of(200.00m),
+            TopUpMethod.Card, TopUpStatus.Completed, "tok_ok", DateTimeOffset.UtcNow);
 
         await SeedAsync(
-            account, wallet,
+            account, wallet, topUp,
             Entry(wallet.Id, 200.00m, LedgerEntryType.TopUp,
-                  topUpId: Guid.NewGuid(), description: "Top-up of 200"),
+                  topUpId: topUp.Id, description: "Top-up of 200"),
             Entry(wallet.Id, 50.25m, LedgerEntryType.Hold,
                   paymentId: Guid.NewGuid(), description: "Hold of 50.25"));
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(wallet.Id);
 
@@ -33,7 +36,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
     public async Task GetBalances_UnknownWallet_ReturnsNull()
     {
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(Guid.NewGuid());
 
@@ -48,7 +51,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
         await SeedAsync(account, wallet);
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(wallet.Id);
 
@@ -71,7 +74,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
             Entry(walletB.Id, 200m, LedgerEntryType.Hold));
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(walletA.Id);
 
@@ -95,7 +98,7 @@ public class WalletBalanceTests(PostgresFixture postgres)
             Entry(wallet.Id, 30m, LedgerEntryType.FinalCharge));
 
         await using var readDb = postgres.CreateDbContext();
-        var walletService = new WalletService(new WalletRepository(readDb));
+        var walletService = new WalletService(new WalletRepository(readDb), new EfAuditLogger(readDb));
 
         var balances = await walletService.GetBalancesAsync(wallet.Id);
 
