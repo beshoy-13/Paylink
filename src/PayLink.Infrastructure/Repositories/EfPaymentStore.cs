@@ -95,7 +95,7 @@ public sealed class EfPaymentStore : IPaymentStore, IPaymentRecoveryStore, IPaym
         // and the claim token concurrency check on every save.
         List<Payment> payments = await _db.Set<Payment>()
             .FromSqlInterpolated($"""
-                SELECT *
+                SELECT *, xmin
                 FROM payments
                 WHERE "Id" = {paymentId}
                 FOR UPDATE
@@ -126,6 +126,9 @@ public sealed class EfPaymentStore : IPaymentStore, IPaymentRecoveryStore, IPaym
         if (claimToken == Guid.Empty ||
             _db.Entry(payment).State == EntityState.Detached)
         {
+            // Detach any staged outbox message so it cannot leak into a later
+            // SaveChanges in the same scope.
+            _db.ChangeTracker.Clear();
             return false;
         }
 

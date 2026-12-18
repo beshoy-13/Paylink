@@ -15,7 +15,11 @@ public static class PaymentsModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.TryAddSingleton(new PaymentProcessingOptions());
+        var processingOptions =
+            configuration.GetSection("Payments:Processing").Get<PaymentProcessingOptions>()
+            ?? new PaymentProcessingOptions();
+
+        services.TryAddSingleton(processingOptions);
         services.TryAddScoped<PaymentIdempotencyService>();
         services.TryAddScoped<PaymentOrchestrator>();
 

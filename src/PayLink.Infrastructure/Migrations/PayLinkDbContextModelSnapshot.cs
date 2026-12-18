@@ -500,6 +500,12 @@ namespace PayLink.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("UnknownAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("_state")
                         .IsRequired()
                         .HasMaxLength(32)

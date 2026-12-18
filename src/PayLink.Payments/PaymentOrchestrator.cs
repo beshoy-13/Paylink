@@ -145,6 +145,7 @@ public sealed class PaymentOrchestrator
         }
 
         string? processReason = null;
+        bool replayed = existing is not null;
 
         var result = await _idempotency.ExecuteAsync(
             request,
@@ -187,14 +188,23 @@ public sealed class PaymentOrchestrator
                 PaymentOutcomeKind.InProgress,
                 result.Payment.Id,
                 result.Payment.Status,
-                "The payment is still being processed.");
+                "The payment is still being processed.",
+                replayed);
+        }
+
+        var kind = ToOutcomeKind(result.Payment.Status);
+        if (kind == PaymentOutcomeKind.Completed &&
+            processReason == "the payment completion could not be persisted.")
+        {
+            kind = PaymentOutcomeKind.PersistenceFailed;
         }
 
         return new PaymentOutcome(
-            ToOutcomeKind(result.Payment.Status),
+            kind,
             result.Payment.Id,
             result.Payment.Status,
-            processReason ?? result.Payment.FailureReason);
+            processReason ?? result.Payment.FailureReason,
+            replayed);
     }
 
     /// <summary>
@@ -250,10 +260,22 @@ public sealed class PaymentOrchestrator
         }
 
         payment.TransitionTo(PaymentStatus.FundsHeld);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment funds-held transition was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment state could not be persisted.";
+        }
 
         payment.TransitionTo(PaymentStatus.SentToBiller);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment sent-to-biller transition was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment state could not be persisted.";
+        }
 
         // Resolve the adapter before calling the biller. A missing/unsupported
         // adapter is a known failure and must not be treated as an uncertain
@@ -407,7 +429,12 @@ public sealed class PaymentOrchestrator
         CancellationToken cancellationToken)
     {
         payment.TransitionTo(PaymentStatus.Rejected, reason);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment rejection was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+        }
 
         return reason;
     }
@@ -421,7 +448,13 @@ public sealed class PaymentOrchestrator
         // to Refunded. ReleaseHoldAsync is a Payments->Accounts port; Accounts owns
         // the ledger implementation. The port is idempotent by contract.
         payment.TransitionTo(PaymentStatus.Failed, reason);
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment failure was not persisted. PaymentId={PaymentId}",
+                payment.Id);
+            return "the payment state could not be persisted.";
+        }
 
         // Release the hold. A release failure is an Accounts-owned follow-up
         // and must not mask the already-confirmed payment failure, so it is

@@ -17,7 +17,7 @@ namespace PayLink.Api.IntegrationTests;
 public sealed class AccountsPersistenceTests : IAsyncLifetime
 {
     [Obsolete]
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:17").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
     private static readonly Guid TestActorId = Guid.Parse("b0000000-0000-0000-0000-000000000002");

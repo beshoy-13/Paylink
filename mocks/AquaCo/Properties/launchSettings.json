@@ -2,7 +2,7 @@
   "profiles": {
     "AquaCo.Mock": {
       "commandName": "Project",
-      "launchBrowser": true,
+      "launchBrowser": false,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       },

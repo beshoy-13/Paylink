@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using PayLink.Api.Common;
 using PayLink.Payments;
 using PayLink.SharedKernel;
 
@@ -12,7 +13,6 @@ public sealed record InitiatePaymentRequest(
     Guid BillerServiceId,
     decimal Amount,
     string? IdempotencyKey,
-    Guid? AgentAccountId = null,
     IReadOnlyDictionary<string, string>? Fields = null);
 
 public sealed record PaymentStatusResponse(
@@ -44,11 +44,14 @@ public sealed record PaymentStatusResponse(
 }
 
 [Authorize]
-[Route("api/payments")]
+[Route("api/v1/payments")]
 public sealed class PaymentsController(
     PaymentOrchestrator orchestrator,
-    IPaymentQuery paymentQuery) : ApiControllerBase
+    IPaymentQuery paymentQuery,
+    ICurrentActor currentActor) : ApiControllerBase
 {
+    private readonly ICurrentActor _currentActor = currentActor;
+
     [HttpPost]
     [ProducesResponseType<PaymentStatusResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<PaymentStatusResponse>(StatusCodes.Status202Accepted)]
@@ -84,12 +87,16 @@ public sealed class PaymentsController(
             ? idempotencyKeyHeader
             : request.IdempotencyKey;
 
+        Guid? agentAccountId = _currentActor.ActorAccountId is Guid id && User.IsInRole("Agent")
+            ? id
+            : null;
+
         var command = new PaymentCommand(
             accountId,
             idempotencyKey ?? string.Empty,
             request.BillerServiceId,
             Money.Of(request.Amount),
-            request.AgentAccountId,
+            agentAccountId,
             request.Fields);
 
         PaymentOutcome outcome = await orchestrator.PayAsync(command, cancellationToken);
@@ -123,7 +130,14 @@ public sealed class PaymentsController(
 
         PaymentStatusResponse response = PaymentStatusResponse.From(payment);
 
-        if (outcome.Kind == PaymentOutcomeKind.InProgress)
+        if (outcome.IsReplay)
+        {
+            return Ok(response);
+        }
+
+        if (outcome.Kind == PaymentOutcomeKind.InProgress ||
+            outcome.Kind == PaymentOutcomeKind.Unknown ||
+            outcome.Kind == PaymentOutcomeKind.PersistenceFailed)
         {
             return AcceptedAtAction(nameof(GetPayment), new { paymentId = payment.Id }, response);
         }
@@ -159,12 +173,15 @@ public sealed class PaymentsController(
             });
         }
 
-        if (payment.AccountId != accountId)
+        if (payment.AccountId != accountId && !User.IsInRole("Admin") && !User.IsInRole("Support"))
         {
-            return Problem(
-                statusCode: StatusCodes.Status403Forbidden,
-                title: "Forbidden",
-                detail: "You are not authorized to access this payment.");
+            // Return 404 to avoid revealing whether another user's payment exists.
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Payment not found",
+                Detail = "No payment exists with the supplied identifier."
+            });
         }
 
         return Ok(PaymentStatusResponse.From(payment));
@@ -172,7 +189,7 @@ public sealed class PaymentsController(
 
     private bool TryGetAccountId(out Guid accountId)
     {
-        string? value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return Guid.TryParse(value, out accountId);
+        accountId = _currentActor.ActorAccountId ?? Guid.Empty;
+        return accountId != Guid.Empty;
     }
 }

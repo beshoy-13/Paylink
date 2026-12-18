@@ -73,7 +73,9 @@ public static class DependencyInjection
         services.TryAddSingleton<IBillerAdapterFactory>(
             sp => new BillerAdapterFactory(sp.GetServices<IBillerAdapter>()));
 
-        var processingOptions = new PaymentProcessingOptions();
+        var processingOptions =
+            configuration.GetSection("Payments:Processing").Get<PaymentProcessingOptions>() ??
+            new PaymentProcessingOptions();
         var recoveryOptions =
             configuration.GetSection("Payments:Recovery").Get<PaymentRecoveryOptions>() ??
             new PaymentRecoveryOptions();

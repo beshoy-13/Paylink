@@ -761,7 +761,7 @@ public class PaymentOrchestratorTests
 
         var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
 
-        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        Assert.Equal(PaymentOutcomeKind.PersistenceFailed, outcome.Kind);
         Assert.Equal("the payment completion could not be persisted.", outcome.Reason);
         // The completion event is staged before the save and rolled back when
         // the save is rejected, so it is not persisted to the outbox.
