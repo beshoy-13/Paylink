@@ -42,17 +42,10 @@ public static class DependencyInjection
         // each request gets its own database connection
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
-<<<<<<< HEAD
-        services.AddScoped<IPaymentStore, EfPaymentStore>();
-        services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
-        services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
-        services.AddScoped<IReconciliation, ReconciliationService>();
-=======
         services.AddScoped<EfPaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<EfPaymentStore>());
         services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
 
->>>>>>> main
         services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
         services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddSingleton<PaymentLimitOptions>(provider =>
