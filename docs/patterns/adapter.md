@@ -34,3 +34,8 @@ Each adapter sends the biller's own request format and maps the reply to `Biller
 ## Tests
 
 `ElectroCoAdapterTests`, `AquaCoAdapterTests`, `TopUpNetAdapterTests`, `BillerCallbackServiceTests`.
+
+## TDD evidence (TopUpNet adapter)
+
+- `9fd22dd` test(billers): add failing TopUpNet adapter tests
+- `32007a9` feat(billers): implement TopUpNet adapter
