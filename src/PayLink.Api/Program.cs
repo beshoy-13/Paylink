@@ -27,7 +27,7 @@ builder.Services.AddScoped<ICurrentActor, HttpCurrentActor>();
 
 // Dev/demo only: Auth:UseDevHeaders=true trusts X-Account-Id and X-Role headers.
 bool useDevHeaders = builder.Configuration.GetValue<bool>("Auth:UseDevHeaders");
-string temporaryAuthenticationScheme = useDevHeaders ? DevHeaderAuthenticationHandler.Scheme : "PayLinkFailClosed";
+string temporaryAuthenticationScheme = useDevHeaders ? DevHeaderAuthenticationHandler.SchemeName : "PayLinkFailClosed";
 
 builder.Services
     .AddAuthentication(options =>
@@ -40,7 +40,7 @@ builder.Services
         "PayLinkFailClosed",
         _ => { })
     .AddScheme<AuthenticationSchemeOptions, DevHeaderAuthenticationHandler>(
-        DevHeaderAuthenticationHandler.Scheme,
+        DevHeaderAuthenticationHandler.SchemeName,
         _ => { });
 
 builder.Services.AddAuthorization();
@@ -84,7 +84,7 @@ internal sealed class DevHeaderAuthenticationHandler(
     System.Text.Encodings.Web.UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    public const string Scheme = "DevHeaders";
+    public const string SchemeName = "DevHeaders";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -100,7 +100,7 @@ internal sealed class DevHeaderAuthenticationHandler(
             new(System.Security.Claims.ClaimTypes.Role, Request.Headers["X-Role"].FirstOrDefault() ?? "Customer")
         };
         var principal = new System.Security.Claims.ClaimsPrincipal(
-            new System.Security.Claims.ClaimsIdentity(claims, Scheme));
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme)));
+            new System.Security.Claims.ClaimsIdentity(claims, SchemeName));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
     }
 }
