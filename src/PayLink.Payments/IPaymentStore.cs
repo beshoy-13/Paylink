@@ -7,7 +7,12 @@ namespace PayLink.Payments;
 /// </summary>
 public interface IPaymentStore
 {
-    Task SaveAsync(
+    /// <summary>
+    /// Saves the payment state. Returns false when the update was rejected
+    /// because of a concurrency or ownership conflict. Other persistence
+    /// failures throw.
+    /// </summary>
+    Task<bool> SaveAsync(
         Payment payment,
         CancellationToken cancellationToken = default);
 }

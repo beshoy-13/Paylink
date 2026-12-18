@@ -301,18 +301,8 @@ public sealed class PaymentRecoveryService
             failureReason: null,
             now: now);
 
-        var saved = await _store.SaveRecoveryAsync(
-            payment,
-            claimToken,
-            CancellationToken.None);
-
-        if (!saved)
-        {
-            // The transition was not persisted. Do not publish a completion
-            // event for a state that was never stored.
-            return LostOwnership(payment);
-        }
-
+        // Stage the integration event before the save so the payment state and
+        // its outbox message are persisted in one transaction.
         await PublishEventAsync(new PaymentCompletedIntegrationEvent(
             payment.Id,
             payment.AccountId,
@@ -321,6 +311,18 @@ public sealed class PaymentRecoveryService
             payment.FeeAmount.Amount,
             payment.TotalAmount.Amount,
             now));
+
+        var saved = await _store.SaveRecoveryAsync(
+            payment,
+            claimToken,
+            CancellationToken.None);
+
+        if (!saved)
+        {
+            // The transition was not persisted; the staged completion event is
+            // rolled back with the failed save.
+            return LostOwnership(payment);
+        }
 
         return new PaymentRecoveryOutcome(
             payment.Id,
@@ -392,18 +394,8 @@ public sealed class PaymentRecoveryService
 
             payment.TransitionTo(PaymentStatus.Refunded, failureReason: null, now: now);
 
-            var saved = await _store.SaveRecoveryAsync(
-                payment,
-                claimToken,
-                CancellationToken.None);
-
-            if (!saved)
-            {
-                // The refund was not persisted. Do not publish a refund event
-                // for a state that was never stored.
-                return LostOwnership(payment);
-            }
-
+            // Stage the integration event before the save so the payment state
+            // and its outbox message are persisted in one transaction.
             await PublishEventAsync(new PaymentRefundedIntegrationEvent(
                 payment.Id,
                 payment.AccountId,
@@ -411,6 +403,18 @@ public sealed class PaymentRecoveryService
                 payment.TotalAmount.Amount,
                 payment.FailureReason ?? "The payment could not be completed.",
                 now));
+
+            var saved = await _store.SaveRecoveryAsync(
+                payment,
+                claimToken,
+                CancellationToken.None);
+
+            if (!saved)
+            {
+                // The refund was not persisted; the staged refund event is
+                // rolled back with the failed save.
+                return LostOwnership(payment);
+            }
 
             return new PaymentRecoveryOutcome(
                 payment.Id,
@@ -551,8 +555,9 @@ public sealed class PaymentRecoveryService
         {
             _logger.LogError(
                 exception,
-                "Recovery event could not be published; the payment state is still saved. EventType={EventType}",
+                "Recovery event could not be staged for the outbox; the payment state is not saved. EventType={EventType}",
                 typeof(TEvent).Name);
+            throw;
         }
     }
 

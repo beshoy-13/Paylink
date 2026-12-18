@@ -6,6 +6,7 @@ using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Billers;
+using PayLink.Payments;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,7 +34,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // Each module owner adds ONE line when their module is ready:
-// builder.Services.AddPaymentsModule(builder.Configuration);
+builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddAccountsModule(builder.Configuration);
 builder.Services.AddBillerIntegration(builder.Configuration);
 
