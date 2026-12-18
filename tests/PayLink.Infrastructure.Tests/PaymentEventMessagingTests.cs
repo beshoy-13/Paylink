@@ -74,7 +74,7 @@ public sealed class PaymentEventMessagingTests
             [
                 NotificationTemplate.PaymentProcessing,
                 NotificationTemplate.PaymentCompleted,
-                NotificationTemplate.PaymentFailed
+                NotificationTemplate.PaymentRefunded,
             ],
             notifications.Select(notification => notification.Template).Distinct().Order().ToArray());
         Assert.Equal(3, sms.Sent.Count);

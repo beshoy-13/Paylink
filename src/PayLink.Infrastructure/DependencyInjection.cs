@@ -154,6 +154,10 @@ public static class DependencyInjection
         services.AddScoped<IAuditLogger, EfAuditLogger>();
 
 
+
+// for reconciliation
+services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
+services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
         return services;
     }
 }

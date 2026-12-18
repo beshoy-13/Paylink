@@ -37,7 +37,7 @@ public sealed class PaymentNotificationHandler(INotificationDispatch dispatch) :
         SendAsync(
             domainEvent.AccountId,
             domainEvent.PaymentId,
-            NotificationTemplate.PaymentFailed,
+            NotificationTemplate.PaymentRefunded,
             $"Payment failed (ref {domainEvent.Reference}): {domainEvent.Reason}. " +
             $"{Format(domainEvent.RefundedAmount)} has been returned to your wallet.",
             cancellationToken);
