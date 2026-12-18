@@ -26,7 +26,10 @@ public sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEven
             .IsRequired();
 
         builder.Property(e => e.Details)
-            .HasColumnType("jsonb");
+            .HasColumnType("jsonb")
+            .HasConversion(
+                v => ToJsonOrNull(v),   
+                v => v);                
 
         builder.Property(e => e.CreatedAt)
             .IsRequired();
@@ -44,5 +47,22 @@ public sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEven
 
         // Fast lookup: recent events by type
         builder.HasIndex(e => new { e.EventType, e.CreatedAt });
+    }
+
+    private static string? ToJsonOrNull(string? details)
+    {
+        if (string.IsNullOrWhiteSpace(details))
+            return null;                       // "" is not valid JSON; null is fine
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(details);
+            return details;                    // already valid JSON, keep it
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // plain text: wrap it so it becomes valid JSON
+            return System.Text.Json.JsonSerializer.Serialize(new { message = details });
+        }
     }
 }

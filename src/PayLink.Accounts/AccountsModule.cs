@@ -9,6 +9,9 @@ public static class AccountsModule
     {
         services.AddScoped<IWalletOperations, WalletService>();
         services.AddScoped<ICardGateway, SimulatedCardGateway>();
+        services.AddScoped<IAccountService, AccountService>(); 
+        services.AddSingleton(TimeProvider.System);
+
         return services;
     }
 }

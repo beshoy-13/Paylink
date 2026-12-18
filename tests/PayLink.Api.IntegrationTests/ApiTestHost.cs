@@ -17,7 +17,7 @@ internal static class ApiTestHost
 
     public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null,
             Action<IServiceCollection>? configure = null) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
                 services.AddLogging(logging => logging.ClearProviders());

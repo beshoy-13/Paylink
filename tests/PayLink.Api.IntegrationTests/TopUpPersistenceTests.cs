@@ -36,12 +36,21 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
         await _db.DisposeAsync();
     }
 
+    private static object NewAccount(string? email = null, string? phone = null) => new
+    {
+        fullName = "Test User",
+        email = email ?? $"{Guid.NewGuid():N}@example.com",
+        phoneNumber = phone ?? $"+2010{Random.Shared.Next(10000000, 99999999)}",
+        password = "Passw0rd!",
+        role = "Customer"
+    };
+
     private async Task<Guid> RegisterAsync()
     {
-        var res = await _client.PostAsJsonAsync("/api/v1/accounts",
-            new { fullName = "Test User", phone = "+201001234567", type = "Customer" });
-        res.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        var res = await _client.PostAsJsonAsync("/api/v1/accounts", NewAccount());
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.True(res.IsSuccessStatusCode, $"{(int)res.StatusCode}: {body}");
+        using var doc = JsonDocument.Parse(body);
         return doc.RootElement.GetProperty("id").GetGuid();
     }
 
@@ -57,7 +66,7 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
     {
         using var doc = JsonDocument.Parse(
             await _client.GetStringAsync($"/api/v1/accounts/{id}/wallet"));
-        return doc.RootElement.GetProperty("available").GetDecimal();
+        return doc.RootElement.GetProperty("availableBalance").GetDecimal();
     }
 
     [Fact]
