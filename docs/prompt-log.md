@@ -1,5 +1,3 @@
-
-
 # PayLink Project — AI Prompt Log
 
 This document tracks all AI interactions across the PayLink project lifecycle, as required by the project specification and course guidelines.

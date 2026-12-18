@@ -435,6 +435,83 @@ namespace PayLink.Infrastructure.Migrations
                     b.ToTable("biller_callback_events", (string)null);
                 });
 
+            modelBuilder.Entity("PayLink.Infrastructure.Fees.FeeConfiguration", b =>
+                {
+                    b.Property<Guid>("BillerServiceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("FixedFee")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("BillerServiceId");
+
+                    b.ToTable("fee_configurations", (string)null);
+                });
+
+            modelBuilder.Entity("PayLink.Notifications.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Template")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentId", "Template", "Channel")
+                        .IsUnique()
+                        .HasDatabaseName("UX_notifications_PaymentId_Template_Channel")
+                        .HasFilter("\"PaymentId\" IS NOT NULL");
+
+                    b.ToTable("notifications", (string)null);
+                });
             modelBuilder.Entity("PayLink.Payments.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -500,6 +577,12 @@ namespace PayLink.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("UnknownAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("_state")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -549,6 +632,123 @@ namespace PayLink.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("payment_idempotency", (string)null);
+                });
+
+            modelBuilder.Entity("PayLink.Reconciliation.ReconciliationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Difference")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("ExternalAmount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ExternalReference")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<decimal?>("InternalAmount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("MatchStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReconciliationRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("RequiresSupportReview")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReconciliationRunId");
+
+                    b.ToTable("reconciliation_items", (string)null);
+                });
+
+            modelBuilder.Entity("PayLink.Reconciliation.ReconciliationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BillerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReportReference")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("SettlementFileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SettlementFileId")
+                        .IsUnique();
+
+                    b.ToTable("reconciliation_runs", (string)null);
+                });
+
+            modelBuilder.Entity("PayLink.Reconciliation.SettlementFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BillerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FileHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BillerId", "FileHash")
+                        .IsUnique();
+
+                    b.ToTable("settlement_files", (string)null);
                 });
 
             modelBuilder.Entity("PayLink.SharedKernel.Auditing.AuditEvent", b =>
@@ -649,6 +849,33 @@ namespace PayLink.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PayLink.Notifications.Notification", b =>
+                {
+                    b.OwnsMany("PayLink.Notifications.NotificationAttempt", "Attempts", b1 =>
+                        {
+                            b1.Property<Guid>("NotificationId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("Number")
+                                .HasColumnType("integer");
+
+                            b1.Property<DateTimeOffset>("AttemptedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("Error")
+                                .HasColumnType("text");
+
+                            b1.HasKey("NotificationId", "Number");
+
+                            b1.ToTable("notification_attempts", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("NotificationId");
+                        });
+
+                    b.Navigation("Attempts");
+                });
+
             modelBuilder.Entity("PayLink.Payments.PaymentIdempotency", b =>
                 {
                     b.HasOne("PayLink.Payments.Payment", "Payment")
@@ -658,6 +885,24 @@ namespace PayLink.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("PayLink.Reconciliation.ReconciliationItem", b =>
+                {
+                    b.HasOne("PayLink.Reconciliation.ReconciliationRun", null)
+                        .WithMany()
+                        .HasForeignKey("ReconciliationRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PayLink.Reconciliation.ReconciliationRun", b =>
+                {
+                    b.HasOne("PayLink.Reconciliation.SettlementFile", null)
+                        .WithMany()
+                        .HasForeignKey("SettlementFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PayLink.SharedKernel.Auditing.AuditEvent", b =>

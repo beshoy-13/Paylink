@@ -1,0 +1,86 @@
+# ADR-0004: Evolve Notifications and Reconciliation to an event-driven style
+
+- **Status:** Accepted (decision). Implementation status: see the last section, update it before submission.
+- **Date:** 2026-12-18
+- **Deciders:** PayLink team
+- **Related:** ADR-0001, ADR-0002, ADR-0003
+
+## Context
+
+The brief requires Notifications and Reconciliation to move from in-process calls to an event-driven or service-based style, running in `docker compose`.
+
+These two modules differ from the payment core:
+
+- **Notifications** must never block or change a payment (hard case 5). SMS and push providers are slow and unreliable, and failed messages are retried up to 3 times (FR-23).
+- **Reconciliation** is a nightly batch job that compares settlement files with payment records (FR-26) and must not compete with payment traffic for the same resources.
+
+Both consume outcomes ("a payment completed, failed or became Unknown") and neither needs to answer the customer synchronously.
+
+Under ADR-0002, outcomes are already published as in-process events (`PaymentProcessing`, `PaymentCompleted`, `PaymentRefunded`). Their weakness: if the process stops after the payment state is saved but before the handler runs, the notification is lost.
+
+## Options considered
+
+### Option A: Keep in-process events
+
+- (+) No new infrastructure.
+- (-) Lost events on a crash. The brief's requirement is not met.
+- (-) A slow handler still shares threads and process with payments.
+
+### Option B: Message broker (RabbitMQ with MassTransit) in compose (chosen)
+
+Payments publishes the three events to a broker; Notifications and Reconciliation consume them from their own queues.
+
+- (+) Durable delivery and retry; a slow or failed consumer does not slow payments.
+- (+) Publishers do not change: the event contracts already exist in SharedKernel.
+- (+) Matches the planned stack and works in a local compose file.
+- (-) One more service to run and keep healthy; delivery is at-least-once, so consumers must be idempotent (they already are: one notification per payment, template and channel).
+- (-) Eventual consistency: a customer may see a message a moment after the payment completes.
+
+### Option C: Split Notifications and Reconciliation into separate services (own processes and databases)
+
+- (+) Strongest isolation and independent scaling.
+- (-) New images, pipelines and databases. Too much for the remaining time, and the isolation we need is available from a queue.
+
+### Option D: Database outbox plus polling
+
+- (+) Reliable without a broker.
+- (-) Polling latency, and the brief asks for a broker or an equivalent service split.
+
+## Decision
+
+**Option B.** RabbitMQ with MassTransit in `docker-compose.yml`.
+
+1. `PayLink.Api` wiring publishes `PaymentProcessing`, `PaymentCompleted` and `PaymentRefunded` to the bus after the payment state is saved.
+2. A consumer adapter calls the existing `PaymentNotificationHandler`, so Notifications' domain code does not change.
+3. Reconciliation consumes the same outcomes to keep its view current. Settlement files are processed by its nightly job.
+4. The in-process `IEventHandler` path stays available behind a configuration flag as a fallback for tests and local runs.
+5. Consumers are idempotent and failures are retried by the broker; messages that keep failing go to an error queue for support.
+
+**Event delivery rule.** Because the state is saved first and the event published second, a crash between the two can still lose an event. To close that gap, the publisher should use MassTransit's EF Core outbox. If the outbox is not completed in time, we state this limitation in the report instead of hiding it.
+
+## Consequences
+
+**Quality attributes**
+
+| Attribute     | Effect                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Performance   | Payment latency no longer includes notification work. Publishing is one asynchronous call.                                                                                                                          |
+| Availability  | A notification or reconciliation failure or outage does not stop payments. Messages wait in the queue until consumers return. The broker is a new single point of failure for notifications only, not for payments. |
+| Modifiability | A new consumer (for example email, or admin statistics) subscribes without touching Payments.                                                                                                                       |
+| Operability   | One more compose service, healthcheck and set of credentials.                                                                                                                                                       |
+
+**Tests:** the existing handler tests are unchanged. We add a consumer test with the MassTransit test harness (a published event reaches the handler once, and a duplicate message sends no second notification).
+
+## Implementation status (update before submission)
+
+- [x] Event contracts in SharedKernel; `PaymentNotificationHandler` handles them; retries and Undelivered logic tested.
+- [ ] `rabbitmq` service in `docker-compose.yml` with a healthcheck.
+- [ ] MassTransit wiring in `PayLink.Api` and a consumer adapter.
+- [ ] Reconciliation consumer and wiring.
+- [ ] Outbox for reliable publishing.
+
+Tick the boxes only for items that run in `docker compose` on `main`. If the broker work is not finished, change the status to "Accepted, partially implemented" and list what is missing in the report.
+
+## Revisit when
+
+Reconciliation volume or notification volume justifies its own deployable service (Option C).

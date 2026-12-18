@@ -20,5 +20,6 @@ public enum NotificationTemplate
 {
     PaymentProcessing,
     PaymentCompleted,
-    PaymentFailed
+    PaymentFailed,
+    PaymentRefunded,
 }

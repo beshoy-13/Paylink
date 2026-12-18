@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "AquaCo.Mock": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:50503;http://localhost:50504"
+    }
+  }
+}

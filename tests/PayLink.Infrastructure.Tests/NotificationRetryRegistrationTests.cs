@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Notifications;
+using PayLink.Infrastructure.Repositories;
 using PayLink.Notifications;
 using PayLink.SharedKernel;
 
@@ -19,7 +20,8 @@ public sealed class NotificationRetryRegistrationTests
             {
                 ["Notifications:MaxRetries"] = "5",
                 ["Notifications:RetryInterval"] = "00:00:02",
-                ["Notifications:RetrySweepInterval"] = "00:00:00.250"
+                ["Notifications:RetrySweepInterval"] = "00:00:00.250",
+                ["Notifications:SimulatePushTokens"] = "false"
             })
             .Build();
         var services = new ServiceCollection();
@@ -28,7 +30,7 @@ public sealed class NotificationRetryRegistrationTests
 
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(INotificationRepository) &&
-            descriptor.ImplementationType == typeof(InMemoryNotificationRepository));
+            descriptor.ImplementationType == typeof(EfNotificationRepository));
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(IRecipientDirectory) &&
             descriptor.ImplementationType == typeof(AccountRecipientDirectory));
@@ -38,6 +40,13 @@ public sealed class NotificationRetryRegistrationTests
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(PaymentNotificationHandler));
         Assert.Equal(2, services.Count(descriptor => descriptor.ServiceType == typeof(INotificationSender)));
+        Assert.Equal(
+            [NotificationChannel.Sms, NotificationChannel.Push],
+            services
+                .Where(descriptor => descriptor.ServiceType == typeof(INotificationSender))
+                .Select(descriptor => ((INotificationSender)descriptor.ImplementationInstance!).Channel)
+                .Order()
+                .ToArray());
 
         var provider = services.BuildServiceProvider(validateScopes: true);
         try
@@ -47,6 +56,7 @@ public sealed class NotificationRetryRegistrationTests
             Assert.Equal(5, options.MaxRetries);
             Assert.Equal(TimeSpan.FromSeconds(2), options.RetryInterval);
             Assert.Equal(TimeSpan.FromMilliseconds(250), options.RetrySweepInterval);
+            Assert.False(options.SimulatePushTokens);
             Assert.Contains(provider.GetServices<IHostedService>(), service =>
                 service is NotificationRetryHostedService);
         }

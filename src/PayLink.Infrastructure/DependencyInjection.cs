@@ -17,6 +17,7 @@ using PayLink.Infrastructure.Persistence;
 using PayLink.Infrastructure.Repositories;
 using PayLink.Notifications;
 using PayLink.Payments;
+using PayLink.Reconciliation;
 using PayLink.SharedKernel.Auditing;
 using PayLink.SharedKernel.Events;
 
@@ -33,19 +34,25 @@ public static class DependencyInjection
         var connectionString =
             configuration.GetConnectionString("PayLink");
 
-        services.AddDbContext<PayLinkDbContext>(options =>
+        services.AddDbContextFactory<PayLinkDbContext>(options =>
         {
             options.UseNpgsql(connectionString);
         });
 
         // each request gets its own database connection
+        services.AddScoped<IAccountRepository, EfAccountRepository>();
         services.AddScoped<IWalletRepository, WalletRepository>();
+        services.AddWalletApiServices();
         services.AddScoped<IPaymentIdempotencyStore, EfPaymentIdempotencyStore>();
         services.AddScoped<EfPaymentStore>();
         services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<EfPaymentStore>());
+        services.AddScoped<IPaymentQuery>(sp => sp.GetRequiredService<EfPaymentStore>());
         services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
+        services.AddScoped<IWalletLocator, EfWalletLocator>();
 
         services.AddScoped<IFraudActivityStore, EfFraudActivityStore>();
+        services.AddSingleton<CairoDayCalculator>();
+        services.AddScoped<IFraudStatusQuery, FraudStatusQuery>();
         services.AddScoped<IFeeConfigurationStore, ConfiguredFeeConfigurationStore>();
         services.AddSingleton<PaymentLimitOptions>(provider =>
         {
@@ -67,7 +74,9 @@ public static class DependencyInjection
         services.TryAddSingleton<IBillerAdapterFactory>(
             sp => new BillerAdapterFactory(sp.GetServices<IBillerAdapter>()));
 
-        var processingOptions = new PaymentProcessingOptions();
+        var processingOptions =
+            configuration.GetSection("Payments:Processing").Get<PaymentProcessingOptions>() ??
+            new PaymentProcessingOptions();
         var recoveryOptions =
             configuration.GetSection("Payments:Recovery").Get<PaymentRecoveryOptions>() ??
             new PaymentRecoveryOptions();
@@ -80,8 +89,8 @@ public static class DependencyInjection
         services.AddScoped<PaymentRecoveryService>();
         services.AddHostedService<PaymentRecoveryHostedService>();
 
-        // Notifications use the module's existing in-memory development adapters.
-        services.AddSingleton<INotificationRepository, InMemoryNotificationRepository>();
+        // Keep retry and deduplication state durable across processes and restarts.
+        services.AddScoped<INotificationRepository, EfNotificationRepository>();
         services.AddSingleton<INotificationSender>(
             new SimulatedNotificationSender(NotificationChannel.Sms));
         services.AddSingleton<INotificationSender>(
@@ -100,6 +109,7 @@ public static class DependencyInjection
             bus.AddConsumer<PaymentProcessingConsumer>();
             bus.AddConsumer<PaymentCompletedConsumer>();
             bus.AddConsumer<PaymentRefundedConsumer>();
+            bus.AddConsumer<PaymentFailedConsumer>();
 
             bus.AddEntityFrameworkOutbox<PayLinkDbContext>(outbox =>
             {
@@ -141,17 +151,27 @@ public static class DependencyInjection
         services.TryAddSingleton(
             TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo"));
 
-        services.AddSingleton<IFeeStrategyResolver>(sp =>
+        bool hasPayLinkConnectionString = !string.IsNullOrWhiteSpace(connectionString);
+        services.AddSingleton(sp =>
             new ConfiguredFeeStrategyResolver(
                 configuration.GetSection("Fees:Services"),
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<TimeZoneInfo>(),
-                sp.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>()));
+                sp.GetRequiredService<ILogger<ConfiguredFeeStrategyResolver>>(),
+                hasPayLinkConnectionString
+                    ? sp.GetRequiredService<IDbContextFactory<PayLinkDbContext>>()
+                    : null));
+        services.AddSingleton<IFeeStrategyResolver>(
+            sp => sp.GetRequiredService<ConfiguredFeeStrategyResolver>());
 
         // Audit Event
         services.AddScoped<IAuditLogger, EfAuditLogger>();
 
 
+
+        // for reconciliation
+        services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
+        services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
         return services;
     }
 }

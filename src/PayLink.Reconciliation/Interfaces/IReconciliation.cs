@@ -6,6 +6,14 @@ public interface IReconciliation
     Task<ReconciliationResult> ReconcileAsync(
         SettlementFileInput input,
         CancellationToken cancellationToken = default);
+
+    Task<ReconciliationRun?> FindRunAsync(
+        Guid reconciliationRunId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ReconciliationItem>> GetItemsAsync(
+        Guid reconciliationRunId,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record SettlementFileInput(
