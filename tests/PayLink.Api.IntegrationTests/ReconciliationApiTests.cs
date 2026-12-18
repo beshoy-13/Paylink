@@ -82,6 +82,50 @@ public sealed class ReconciliationApiTests
     }
 
     [Fact]
+    public async Task UnknownPayments_AreResolvedBySettlementPresence()
+    {
+        var payments = new UnknownPaymentReconciliationPort();
+
+        using var factory = ApiTestHost.CreateFactory(
+            authenticate: true,
+            role: "Support",
+            configureServices: services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.RemoveAll<IReconciliationRepository>();
+                services.AddSingleton<IReconciliationRepository, InMemoryReconciliationRepository>();
+                services.RemoveAll<IPaymentReconciliationPort>();
+                services.AddSingleton<IPaymentReconciliationPort>(payments);
+                services.RemoveAll<IPaymentReconciliationStatePort>();
+                services.AddSingleton<IPaymentReconciliationStatePort>(payments);
+            });
+        using var client = factory.CreateClient();
+
+        using var uploadContent = CreateUploadContent(
+            "reference,amount,status,date\n" +
+            "LISTED-UNKNOWN,350.00,Completed,2026-03-20");
+        using var upload = await client.PostAsync("/api/v1/reconciliation/upload", uploadContent);
+
+        Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        ReconciliationUploadResponse uploaded =
+            Assert.IsType<ReconciliationUploadResponse>(await upload.Content.ReadFromJsonAsync<ReconciliationUploadResponse>());
+
+        using var itemsResponse = await client.GetAsync(
+            $"/api/v1/reconciliation/{uploaded.RunId}/items?page=1&pageSize=10");
+        Assert.Equal(HttpStatusCode.OK, itemsResponse.StatusCode);
+        ReconciliationItemsResponse items =
+            Assert.IsType<ReconciliationItemsResponse>(await itemsResponse.Content.ReadFromJsonAsync<ReconciliationItemsResponse>());
+        Assert.Equal(
+            ReconciliationMatchStatus.UnknownResolvedCompleted.ToString(),
+            Assert.Single(items.Items, item => item.Reference == "LISTED-UNKNOWN").MatchStatus);
+        Assert.Equal(
+            ReconciliationMatchStatus.UnknownResolvedFailed.ToString(),
+            Assert.Single(items.Items, item => item.Reference == "ABSENT-UNKNOWN").MatchStatus);
+        Assert.Equal(ReconciliationPaymentStatus.Completed, payments.GetStatus("LISTED-UNKNOWN"));
+        Assert.Equal(ReconciliationPaymentStatus.Failed, payments.GetStatus("ABSENT-UNKNOWN"));
+    }
+
+    [Fact]
     public async Task ReconciliationRun_CustomerRole_ReturnsForbidden()
     {
         using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Customer");
@@ -119,6 +163,11 @@ public sealed class ReconciliationApiTests
             "reference,amount,status,date\n" +
             "HARD-CASE-7,350.00,Completed,2026-03-20";
 
+        return CreateUploadContent(csv);
+    }
+
+    private static MultipartFormDataContent CreateUploadContent(string csv)
+    {
         var content = new MultipartFormDataContent();
         content.Add(new StringContent(BillerId.ToString()), "billerId");
         content.Add(new StringContent("2026-03-20"), "settlementDate");
@@ -147,6 +196,43 @@ public sealed class ReconciliationApiTests
                     Status)
             ];
             return Task.FromResult(payments);
+        }
+    }
+
+    private sealed class UnknownPaymentReconciliationPort : IPaymentReconciliationPort, IPaymentReconciliationStatePort
+    {
+        private readonly Dictionary<string, ReconcilablePayment> _payments = new(StringComparer.Ordinal)
+        {
+            ["LISTED-UNKNOWN"] = new(
+                Guid.NewGuid(), AccountId, "LISTED-UNKNOWN", Money.Of(350m), ReconciliationPaymentStatus.Unknown),
+            ["ABSENT-UNKNOWN"] = new(
+                Guid.NewGuid(), AccountId, "ABSENT-UNKNOWN", Money.Of(120m), ReconciliationPaymentStatus.Unknown)
+        };
+
+        public ReconciliationPaymentStatus GetStatus(string reference) => _payments[reference].Status;
+
+        public Task<IReadOnlyList<ReconcilablePayment>> GetPaymentsForReconciliationAsync(
+            Guid billerId,
+            DateOnly settlementDate,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ReconcilablePayment>>(_payments.Values.ToArray());
+
+        public Task<bool> TryResolveUnknownPaymentAsync(
+            Guid paymentId,
+            Guid reconciliationRunId,
+            ReconciliationPaymentStatus resolvedStatus,
+            CancellationToken cancellationToken = default)
+        {
+            string? reference = _payments
+                .FirstOrDefault(pair => pair.Value.PaymentId == paymentId)
+                .Key;
+            if (reference is null || _payments[reference].Status != ReconciliationPaymentStatus.Unknown)
+            {
+                return Task.FromResult(false);
+            }
+
+            _payments[reference] = _payments[reference] with { Status = resolvedStatus };
+            return Task.FromResult(true);
         }
     }
 }

@@ -52,4 +52,7 @@ internal sealed class EfReconciliationRepository(PayLinkDbContext db) : IReconci
         db.Set<ReconciliationItem>().AddRange(items);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public Task CommitAuditAsync(CancellationToken cancellationToken = default) =>
+        db.SaveChangesAsync(cancellationToken);
 }

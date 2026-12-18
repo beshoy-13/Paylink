@@ -13,6 +13,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();                       // RFC 9457 error bodies
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddReconciliationModule();
 builder.Services.AddFeesModule(builder.Configuration);
 builder.Services.AddBillerCatalog(builder.Configuration);
 

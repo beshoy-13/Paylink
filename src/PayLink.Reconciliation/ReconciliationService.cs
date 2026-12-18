@@ -1,6 +1,9 @@
+using System.Text.Json;
+
 using Microsoft.Extensions.Logging;
 
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Auditing;
 
 namespace PayLink.Reconciliation;
 
@@ -8,6 +11,8 @@ namespace PayLink.Reconciliation;
 public sealed class ReconciliationService(
     IReconciliationRepository repository,
     IPaymentReconciliationPort payments,
+    IPaymentReconciliationStatePort paymentStates,
+    IAuditLogger audit,
     TimeProvider time,
     ILogger<ReconciliationService> logger) : IReconciliation
 {
@@ -47,6 +52,21 @@ public sealed class ReconciliationService(
         catch (FormatException ex)
         {
             logger.LogError(ex, "Failed to parse settlement file {FileName} for biller {BillerId}.", input.FileName, input.BillerId);
+            audit.Record(new AuditEvent(
+                Guid.NewGuid(),
+                actorAccountId: null,
+                "ReconciliationFailed",
+                "ReconciliationOperation",
+                Guid.NewGuid(),
+                JsonSerializer.Serialize(new
+                {
+                    input.BillerId,
+                    input.FileName,
+                    fileHash,
+                    failureReason = ex.Message
+                }),
+                time.GetUtcNow()));
+            await repository.CommitAuditAsync(cancellationToken);
             return ReconciliationResult.Failed(ex.Message);
         }
 
@@ -58,13 +78,15 @@ public sealed class ReconciliationService(
         SettlementFile file = SettlementFile.Create(input.BillerId, input.FileName, fileHash, startedAt);
         ReconciliationRun run = ReconciliationRun.Start(input.BillerId, file.Id, startedAt);
 
-        List<ReconciliationItem> items = Match(run.Id, records, payLinkPayments);
+        List<ReconciliationItem> items = await MatchAsync(
+            run.Id, records, payLinkPayments, cancellationToken);
 
         DateTimeOffset completedAt = time.GetUtcNow();
         string reportRef = $"REC-{settlementDate:yyyyMMdd}-{run.Id.ToString("N")[..8].ToUpperInvariant()}";
         file.MarkProcessed(completedAt);
         run.Complete(completedAt, reportRef);
 
+        RecordSuccessfulAuditEvents(file, run, items, reportRef, completedAt);
         await repository.SaveAsync(file, run, items, cancellationToken);
         return ReconciliationResult.Success(file, run, items);
     }
@@ -79,10 +101,69 @@ public sealed class ReconciliationService(
         CancellationToken cancellationToken = default) =>
         repository.GetItemsByRunAsync(reconciliationRunId, cancellationToken);
 
-    private List<ReconciliationItem> Match(
+    private void RecordSuccessfulAuditEvents(
+        SettlementFile file,
+        ReconciliationRun run,
+        IReadOnlyList<ReconciliationItem> items,
+        string reportReference,
+        DateTimeOffset recordedAt)
+    {
+        audit.Record(new AuditEvent(
+            Guid.NewGuid(),
+            actorAccountId: null,
+            "ReconciliationReportProcessed",
+            "ReconciliationRun",
+            run.Id,
+            JsonSerializer.Serialize(new
+            {
+                reconciliationRunId = run.Id,
+                settlementFileId = file.Id,
+                file.BillerId,
+                file.FileName,
+                file.FileHash,
+                reportReference,
+                itemCount = items.Count,
+                discrepancyCount = items.Count(item => item.RequiresSupportReview)
+            }),
+            recordedAt));
+
+        foreach (ReconciliationItem item in items)
+        {
+            string eventType = item.MatchStatus switch
+            {
+                ReconciliationMatchStatus.Matched or ReconciliationMatchStatus.UnknownResolvedCompleted
+                    => "PaymentMatched",
+                ReconciliationMatchStatus.UnknownToPayLink => "UnknownPaymentReported",
+                _ => "PaymentUnmatched"
+            };
+
+            audit.Record(new AuditEvent(
+                Guid.NewGuid(),
+                actorAccountId: null,
+                eventType,
+                item.PaymentId is null ? "ReconciliationItem" : "Payment",
+                item.PaymentId ?? item.Id,
+                JsonSerializer.Serialize(new
+                {
+                    reconciliationRunId = run.Id,
+                    settlementFileId = file.Id,
+                    reportReference,
+                    itemId = item.Id,
+                    item.ExternalReference,
+                    matchStatus = item.MatchStatus.ToString(),
+                    internalAmount = item.InternalAmount?.Amount,
+                    externalAmount = item.ExternalAmount?.Amount,
+                    item.RequiresSupportReview
+                }),
+                recordedAt));
+        }
+    }
+
+    private async Task<List<ReconciliationItem>> MatchAsync(
         Guid runId,
         IReadOnlyList<SettlementRecord> records,
-        IReadOnlyList<ReconcilablePayment> payLinkPayments)
+        IReadOnlyList<ReconcilablePayment> payLinkPayments,
+        CancellationToken cancellationToken)
     {
         Dictionary<string, ReconcilablePayment> byReference = payLinkPayments.ToDictionary(
             p => p.Reference, StringComparer.Ordinal);
@@ -92,8 +173,17 @@ public sealed class ReconciliationService(
         foreach (SettlementRecord record in records)
         {
             seenInFile.Add(record.Reference);
-            items.Add(ReconcileListedRecord(
-                runId, record, byReference.GetValueOrDefault(record.Reference)));
+            ReconcilablePayment? payment = byReference.GetValueOrDefault(record.Reference);
+            ReconciliationItem item = ReconcileListedRecord(runId, record, payment);
+            if (payment?.Status == ReconciliationPaymentStatus.Unknown
+                && item.MatchStatus == ReconciliationMatchStatus.UnknownResolvedCompleted
+                && !await paymentStates.TryResolveUnknownPaymentAsync(
+                    payment.PaymentId, runId, ReconciliationPaymentStatus.Completed, cancellationToken))
+            {
+                item = UnknownPaymentStateChanged(item);
+            }
+
+            items.Add(item);
         }
 
         foreach (ReconcilablePayment payment in payLinkPayments)
@@ -103,7 +193,9 @@ public sealed class ReconciliationService(
                 continue;
             }
 
-            if (ReconcileAbsentPayment(runId, payment) is { } absentItem)
+            ReconciliationItem? absentItem = await ReconcileAbsentPaymentAsync(
+                runId, payment, cancellationToken);
+            if (absentItem is not null)
             {
                 items.Add(absentItem);
             }
@@ -158,9 +250,8 @@ public sealed class ReconciliationService(
         {
             return new ReconciliationItem(
                 Guid.NewGuid(), runId, payment.PaymentId, record.Reference,
-                payment.Amount, record.Amount, ReconciliationMatchStatus.StatusMismatch,
-                Money.Zero, RequiresSupportReview: true,
-                Notes: "Settlement reports Completed while PayLink status is Unknown; no payment state was changed.");
+                payment.Amount, record.Amount, ReconciliationMatchStatus.UnknownResolvedCompleted,
+                Money.Zero, RequiresSupportReview: false);
         }
 
         return new ReconciliationItem(
@@ -169,17 +260,23 @@ public sealed class ReconciliationService(
             Money.Zero, RequiresSupportReview: false);
     }
 
-    private static ReconciliationItem? ReconcileAbsentPayment(
+    private async Task<ReconciliationItem?> ReconcileAbsentPaymentAsync(
         Guid runId,
-        ReconcilablePayment payment)
+        ReconcilablePayment payment,
+        CancellationToken cancellationToken)
     {
         if (payment.Status == ReconciliationPaymentStatus.Unknown)
         {
+            bool resolved = await paymentStates.TryResolveUnknownPaymentAsync(
+                payment.PaymentId, runId, ReconciliationPaymentStatus.Failed, cancellationToken);
             return new ReconciliationItem(
                 Guid.NewGuid(), runId, payment.PaymentId, payment.Reference,
-                payment.Amount, ExternalAmount: null, ReconciliationMatchStatus.StatusMismatch,
-                Difference: null, RequiresSupportReview: true,
-                Notes: "PayLink status is Unknown and the payment is absent from settlement; no payment state was changed.");
+                payment.Amount, ExternalAmount: null,
+                resolved
+                    ? ReconciliationMatchStatus.UnknownResolvedFailed
+                    : ReconciliationMatchStatus.StatusMismatch,
+                Difference: null, RequiresSupportReview: !resolved,
+                Notes: resolved ? null : "Payment status changed before reconciliation could resolve it.");
         }
 
         if (payment.Status == ReconciliationPaymentStatus.Completed)
@@ -193,4 +290,12 @@ public sealed class ReconciliationService(
 
         return null;
     }
+
+    private static ReconciliationItem UnknownPaymentStateChanged(ReconciliationItem item) =>
+        item with
+        {
+            MatchStatus = ReconciliationMatchStatus.StatusMismatch,
+            RequiresSupportReview = true,
+            Notes = "Payment status changed before reconciliation could resolve it."
+        };
 }

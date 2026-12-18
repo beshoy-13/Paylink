@@ -7,12 +7,92 @@ using PayLink.Infrastructure.Repositories;
 using PayLink.Payments;
 using PayLink.Reconciliation;
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Auditing;
 
 namespace PayLink.Infrastructure.Tests;
 
 [Collection("Postgres")]
 public sealed class ReconciliationPersistenceTests(PostgresFixture postgres)
 {
+    [Fact]
+    public async Task SuccessfulReconciliation_PersistsReportAndOutcomeAuditEvents()
+    {
+        await using var db = postgres.CreateDbContext();
+        Guid paymentId = Guid.NewGuid();
+        Guid accountId = Guid.NewGuid();
+        var service = new ReconciliationService(
+            new EfReconciliationRepository(db),
+            new FixedPaymentReconciliationPort(
+                new ReconcilablePayment(
+                    paymentId,
+                    accountId,
+                    "AUDIT-REC-1",
+                    Money.Of(350m),
+                    ReconciliationPaymentStatus.Completed)),
+            new PreservePaymentStatePort(),
+            new EfAuditLogger(db),
+            TimeProvider.System,
+            NullLogger<ReconciliationService>.Instance);
+
+        ReconciliationResult result = await service.ReconcileAsync(new SettlementFileInput(
+            Guid.NewGuid(),
+            "audit-reconciliation.csv",
+            "AUDIT-REC-1,350.00,Completed,2026-03-20",
+            new DateOnly(2026, 3, 20)));
+
+        Assert.True(result.Succeeded);
+        Assert.NotNull(result.Run);
+        List<AuditEvent> events = await db.Set<AuditEvent>()
+            .AsNoTracking()
+            .Where(auditEvent => auditEvent.EntityId == paymentId
+                || auditEvent.EntityId == result.Run!.Id)
+            .ToListAsync();
+
+        var reportEvent = Assert.Single(events, auditEvent =>
+            auditEvent.EventType == "ReconciliationReportProcessed");
+        Assert.Equal("ReconciliationRun", reportEvent.EntityType);
+        Assert.Contains(result.Run.Id.ToString(), reportEvent.Details);
+
+        var paymentEvent = Assert.Single(events, auditEvent => auditEvent.EventType == "PaymentMatched");
+        Assert.Equal("Payment", paymentEvent.EntityType);
+        Assert.Equal(paymentId, paymentEvent.EntityId);
+        Assert.Contains(result.Run.Id.ToString(), paymentEvent.Details);
+        Assert.Contains("AUDIT-REC-1", paymentEvent.Details);
+    }
+
+    [Fact]
+    public async Task InvalidSettlement_PersistsFailureAuditWithoutSuccessEvents()
+    {
+        await using var db = postgres.CreateDbContext();
+        string fileName = $"invalid-{Guid.NewGuid():N}.csv";
+        var service = new ReconciliationService(
+            new EfReconciliationRepository(db),
+            new FixedPaymentReconciliationPort(),
+            new PreservePaymentStatePort(),
+            new EfAuditLogger(db),
+            TimeProvider.System,
+            NullLogger<ReconciliationService>.Instance);
+
+        ReconciliationResult result = await service.ReconcileAsync(new SettlementFileInput(
+            Guid.NewGuid(),
+            fileName,
+            "not,valid",
+            new DateOnly(2026, 3, 20)));
+
+        Assert.False(result.Succeeded);
+        List<AuditEvent> failedEvents = await db.Set<AuditEvent>()
+            .AsNoTracking()
+            .Where(auditEvent => auditEvent.EventType == "ReconciliationFailed")
+            .ToListAsync();
+        var failedEvent = Assert.Single(failedEvents, auditEvent =>
+            auditEvent.Details?.Contains(fileName, StringComparison.Ordinal) == true);
+        Assert.Equal("ReconciliationOperation", failedEvent.EntityType);
+        Assert.DoesNotContain(
+            await db.Set<AuditEvent>().AsNoTracking().ToListAsync(),
+            auditEvent => auditEvent.Details?.Contains(fileName, StringComparison.Ordinal) == true
+                && auditEvent.EventType != "ReconciliationFailed");
+    }
+
     [Fact]
     public async Task HardCase7_UsesPersistedPaymentAndLeavesPaymentAndWalletLedgerUnchanged()
     {
@@ -42,7 +122,7 @@ public sealed class ReconciliationPersistenceTests(PostgresFixture postgres)
             payment);
         await db.SaveChangesAsync();
 
-        var walletService = new WalletService(new WalletRepository(db));
+        var walletService = new WalletService(new WalletRepository(db), new EfAuditLogger(db));
         WalletBalances balanceBefore = (await walletService.GetBalancesAsync(wallet.Id))!;
         IReadOnlyList<LedgerEntry> ledgerBefore = await new WalletRepository(db).GetEntriesAsync(wallet.Id);
         var billerCatalog = new BillerCatalog(
@@ -66,6 +146,8 @@ public sealed class ReconciliationPersistenceTests(PostgresFixture postgres)
         var service = new ReconciliationService(
             new EfReconciliationRepository(db),
             new EfPaymentReconciliationPort(db, billerCatalog),
+            new PreservePaymentStatePort(),
+            new EfAuditLogger(db),
             TimeProvider.System,
             NullLogger<ReconciliationService>.Instance);
         const string csv =
@@ -98,5 +180,25 @@ public sealed class ReconciliationPersistenceTests(PostgresFixture postgres)
         ReconciliationRun? persistedRun = await new EfReconciliationRepository(db).FindRunByIdAsync(first.Run.Id);
         Assert.NotNull(persistedRun);
         Assert.Single(await new EfReconciliationRepository(db).GetItemsByRunAsync(first.Run.Id));
+    }
+
+    private sealed class PreservePaymentStatePort : IPaymentReconciliationStatePort
+    {
+        public Task<bool> TryResolveUnknownPaymentAsync(
+            Guid paymentId,
+            Guid reconciliationRunId,
+            ReconciliationPaymentStatus resolvedStatus,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+    }
+
+    private sealed class FixedPaymentReconciliationPort(params ReconcilablePayment[] payments)
+        : IPaymentReconciliationPort
+    {
+        public Task<IReadOnlyList<ReconcilablePayment>> GetPaymentsForReconciliationAsync(
+            Guid billerId,
+            DateOnly settlementDate,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ReconcilablePayment>>(payments);
     }
 }

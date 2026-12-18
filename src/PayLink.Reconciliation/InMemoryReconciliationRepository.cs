@@ -49,4 +49,7 @@ public sealed class InMemoryReconciliationRepository : IReconciliationRepository
         _itemsByRunId[run.Id] = items.ToList();
         return Task.CompletedTask;
     }
+
+    public Task CommitAuditAsync(CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }

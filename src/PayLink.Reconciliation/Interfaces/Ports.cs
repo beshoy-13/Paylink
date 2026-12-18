@@ -26,6 +26,8 @@ public interface IReconciliationRepository
         ReconciliationRun run,
         IReadOnlyList<ReconciliationItem> items,
         CancellationToken cancellationToken = default);
+
+    Task CommitAuditAsync(CancellationToken cancellationToken = default);
 }
 
 public interface IPaymentReconciliationPort
@@ -33,6 +35,15 @@ public interface IPaymentReconciliationPort
     Task<IReadOnlyList<ReconcilablePayment>> GetPaymentsForReconciliationAsync(
         Guid billerId,
         DateOnly settlementDate,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IPaymentReconciliationStatePort
+{
+    Task<bool> TryResolveUnknownPaymentAsync(
+        Guid paymentId,
+        Guid reconciliationRunId,
+        ReconciliationPaymentStatus resolvedStatus,
         CancellationToken cancellationToken = default);
 }
 

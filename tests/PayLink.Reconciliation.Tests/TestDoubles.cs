@@ -21,11 +21,43 @@ internal sealed class FakePaymentReconciliationPort : IPaymentReconciliationPort
 
     public ReconcilablePayment Get(Guid paymentId) => _payments[paymentId];
 
+    public bool TrySetStatus(Guid paymentId, ReconciliationPaymentStatus expectedStatus, ReconciliationPaymentStatus status)
+    {
+        if (!_payments.TryGetValue(paymentId, out ReconcilablePayment? payment)
+            || payment.Status != expectedStatus)
+        {
+            return false;
+        }
+
+        _payments[paymentId] = payment with { Status = status };
+        return true;
+    }
+
     public Task<IReadOnlyList<ReconcilablePayment>> GetPaymentsForReconciliationAsync(
         Guid billerId,
         DateOnly settlementDate,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ReconcilablePayment>>(_payments.Values.ToList());
+}
+
+internal sealed class FakePaymentReconciliationStatePort(
+    FakePaymentReconciliationPort payments) : IPaymentReconciliationStatePort
+{
+    public Task<bool> TryResolveUnknownPaymentAsync(
+        Guid paymentId,
+        Guid reconciliationRunId,
+        ReconciliationPaymentStatus resolvedStatus,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(payments.TrySetStatus(
+            paymentId, ReconciliationPaymentStatus.Unknown, resolvedStatus));
+}
+
+internal sealed class RecordingAuditLogger : PayLink.SharedKernel.Auditing.IAuditLogger
+{
+    public List<PayLink.SharedKernel.Auditing.AuditEvent> Events { get; } = [];
+
+    public void Record(PayLink.SharedKernel.Auditing.AuditEvent auditEvent) =>
+        Events.Add(auditEvent);
 }
 
 internal sealed class RecordingLogger<T> : ILogger<T>
