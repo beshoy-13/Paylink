@@ -26,11 +26,12 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
         _factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin", configureServices: services =>
         {
             foreach (var d in services.Where(s => s.ServiceType == typeof(DbContextOptions<PayLinkDbContext>)
+                || s.ServiceType == typeof(IDbContextFactory<PayLinkDbContext>)
                 || s.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration", StringComparison.Ordinal)).ToList())
             {
                 services.Remove(d);
             }
-            services.AddDbContext<PayLinkDbContext>(o => o.UseNpgsql(_db.GetConnectionString()));
+            services.AddDbContextFactory<PayLinkDbContext>(o => o.UseNpgsql(_db.GetConnectionString()));
         });
 
         using (var scope = _factory.Services.CreateScope())
