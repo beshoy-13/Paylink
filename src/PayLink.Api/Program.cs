@@ -28,7 +28,8 @@ builder.Services.AddScoped<ICurrentActor, HttpCurrentActor>();
 
 builder.Services.AddPayLinkAuthentication(
     builder.Configuration,
-    skipConfigurationValidation: builder.Environment.IsEnvironment("Testing"));
+    skipConfigurationValidation: builder.Environment.IsEnvironment("Testing"),
+    allowPlaceholderKey: builder.Environment.IsDevelopment());
 
 builder.Services.AddAuthorization();
 
