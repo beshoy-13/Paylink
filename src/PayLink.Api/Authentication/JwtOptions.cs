@@ -26,10 +26,10 @@ public sealed class JwtOptions
 
         if (AccessTokenMinutes <= 0)
             throw new InvalidOperationException("Jwt:AccessTokenMinutes must be greater than zero.");
-        
-        if (!allowPlaceholderKey &&                            
+
+        if (!allowPlaceholderKey &&
         Key.Contains(PlaceholderMarker, StringComparison.OrdinalIgnoreCase))
-        throw new InvalidOperationException(
-            "Jwt:Key is still the placeholder value. Set a real secret (JWT_KEY) outside Development.");
+            throw new InvalidOperationException(
+                "Jwt:Key is still the placeholder value. Set a real secret (JWT_KEY) outside Development.");
     }
 }

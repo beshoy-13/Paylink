@@ -108,7 +108,8 @@ public sealed class TokenServiceTests
     {
         var placeholder = new JwtOptions
         {
-            Issuer = "issuer", Audience = "audience",
+            Issuer = "issuer",
+            Audience = "audience",
             Key = "change_me_at_least_32_bytes_long_dummy_key_value"
         };
 
