@@ -103,6 +103,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
+For GitHub deployments, add `JWT_KEY`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` as secrets in the `production` environment (or repository secrets).
+
 After PostgreSQL is running, apply the schema migrations from another terminal:
 
 ```bash
