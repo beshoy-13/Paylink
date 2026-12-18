@@ -50,6 +50,7 @@ public sealed class Payment
     // Failed, has a due NextRecoveryAt, and no active lease.
     public DateTimeOffset? UnknownAt { get; private set; }
     public int RecoveryAttempts { get; private set; }
+    public int ReleaseAttempts { get; private set; }
     public DateTimeOffset? NextRecoveryAt { get; private set; }
     public Guid? RecoveryClaimToken { get; private set; }
     public string? RecoveryClaimedBy { get; private set; }
@@ -84,6 +85,7 @@ public sealed class Payment
         }
         else if (nextStatus == PaymentStatus.Failed)
         {
+            ReleaseAttempts = 0;
             NextRecoveryAt = now + PaymentRecoverySchedule.RefundRetryDelay;
         }
         else if (nextStatus is PaymentStatus.Completed or PaymentStatus.Refunded or PaymentStatus.Rejected)
@@ -153,12 +155,28 @@ public sealed class Payment
         ReleaseRecoveryClaim();
     }
 
-    internal void ScheduleRefundRetry(DateTimeOffset now)
+    /// <summary>
+    /// Records one failed hold-release attempt for a Failed payment. Returns
+    /// true when another automatic attempt is scheduled. When the limit is
+    /// reached the payment stays Failed with no next retry time so it remains
+    /// visible for manual intervention.
+    /// </summary>
+    internal bool ScheduleReleaseRetry(DateTimeOffset now, TimeSpan delay, int maxAttempts)
     {
-        if (Status == PaymentStatus.Failed)
+        if (Status != PaymentStatus.Failed)
         {
-            NextRecoveryAt = now + PaymentRecoverySchedule.RefundRetryDelay;
+            return false;
         }
+
+        ReleaseAttempts++;
+        if (ReleaseAttempts >= maxAttempts)
+        {
+            NextRecoveryAt = null;
+            return false;
+        }
+
+        NextRecoveryAt = now + delay;
+        return true;
     }
 
     internal void ReleaseRecoveryClaim()

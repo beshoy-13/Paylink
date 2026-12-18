@@ -45,10 +45,15 @@ public static class DependencyInjection
         services.TryAddSingleton<IBillerAdapterFactory>(
             sp => new BillerAdapterFactory(sp.GetServices<IBillerAdapter>()));
 
+        var processingOptions = new PaymentProcessingOptions();
         var recoveryOptions =
             configuration.GetSection("Payments:Recovery").Get<PaymentRecoveryOptions>() ??
             new PaymentRecoveryOptions();
-        services.TryAddSingleton(new PaymentProcessingOptions());
+
+        // Fail clearly during application startup, not on the first recovery sweep.
+        recoveryOptions.Validate(processingOptions);
+
+        services.TryAddSingleton(processingOptions);
         services.AddSingleton(recoveryOptions);
         services.AddScoped<PaymentRecoveryService>();
         services.AddHostedService<PaymentRecoveryHostedService>();

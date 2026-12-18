@@ -69,6 +69,23 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
+    public async Task PayAsync_AgentPayment_UsesSharedSettlementCommission()
+    {
+        var fixture = new Fixture();
+        Guid agentId = Guid.NewGuid();
+
+        var outcome = await fixture.Orchestrator.PayAsync(
+            fixture.Command with { AgentAccountId = agentId });
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        var completion = Assert.Single(fixture.Wallet.Completions);
+        Assert.Equal(BillAmount, completion.BillAmount);
+        Assert.Equal(FeeAmount, completion.FeeAmount);
+        Assert.Equal(Money.Of(1.00m), completion.Commission);
+        Assert.Equal(agentId, completion.AgentId);
+    }
+
+    [Fact]
     public async Task PayAsync_UsesTheBillAmountForFraudAndTheComputedTotalForTheHold()
     {
         var fixture = new Fixture();

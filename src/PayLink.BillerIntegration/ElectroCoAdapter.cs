@@ -94,6 +94,7 @@ public sealed class ElectroCoAdapter(HttpClient httpClient) : IBillerAdapter
             {
                 "succeeded" => BillerPaymentStatus.Succeeded,
                 "refused" => BillerPaymentStatus.Refused,
+                "accepted" or "processing" or "pending" => BillerPaymentStatus.Accepted,
                 NotFoundStatus => BillerPaymentStatus.NotFound,
                 _ => BillerPaymentStatus.Unknown
             };

@@ -25,6 +25,13 @@ namespace PayLink.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: 0);
 
+            migrationBuilder.AddColumn<int>(
+                name: "ReleaseAttempts",
+                table: "payments",
+                type: "integer",
+                nullable: false,
+                defaultValue: 0);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "RecoveryClaimToken",
                 table: "payments",
@@ -54,6 +61,30 @@ namespace PayLink.Infrastructure.Migrations
                 name: "IX_payments_NextRecoveryAt",
                 table: "payments",
                 column: "NextRecoveryAt");
+
+            // Backfill pre-existing recoverable payments. Only rows without a
+            // recovery schedule are touched, so existing progress is preserved.
+            // Unknown payments become eligible for their first biller query.
+            // Failed payments are scheduled only when a hold is still Held, so
+            // an already released or completed hold is never touched again.
+            migrationBuilder.Sql("""
+                UPDATE payments
+                SET "UnknownAt" = COALESCE("UnknownAt", CURRENT_TIMESTAMP),
+                    "NextRecoveryAt" = CURRENT_TIMESTAMP
+                WHERE "Status" = 'Unknown'
+                  AND "NextRecoveryAt" IS NULL;
+
+                UPDATE payments
+                SET "NextRecoveryAt" = CURRENT_TIMESTAMP
+                WHERE "Status" = 'Failed'
+                  AND "NextRecoveryAt" IS NULL
+                  AND EXISTS (
+                      SELECT 1
+                      FROM holds
+                      WHERE holds."PaymentId" = payments."Id"
+                        AND holds."Status" = 'Held'
+                  );
+                """);
         }
 
         /// <inheritdoc />
@@ -69,6 +100,10 @@ namespace PayLink.Infrastructure.Migrations
 
             migrationBuilder.DropColumn(
                 name: "RecoveryAttempts",
+                table: "payments");
+
+            migrationBuilder.DropColumn(
+                name: "ReleaseAttempts",
                 table: "payments");
 
             migrationBuilder.DropColumn(

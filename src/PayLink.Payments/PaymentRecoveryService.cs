@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
+using PayLink.Fees;
 using PayLink.SharedKernel;
 using PayLink.SharedKernel.Events;
 
@@ -19,6 +20,7 @@ public sealed class PaymentRecoveryService
     private readonly IBillerCatalog _catalog;
     private readonly IBillerAdapterFactory _billerAdapters;
     private readonly IWalletOperations _walletOperations;
+    private readonly PaymentSettlementService _settlement;
     private readonly TimeProvider _time;
     private readonly PaymentProcessingOptions _processingOptions;
     private readonly PaymentRecoveryOptions _recoveryOptions;
@@ -31,6 +33,7 @@ public sealed class PaymentRecoveryService
         IBillerCatalog catalog,
         IBillerAdapterFactory billerAdapters,
         IWalletOperations walletOperations,
+        IFeeCalculation feeCalculation,
         TimeProvider? timeProvider = null,
         PaymentProcessingOptions? processingOptions = null,
         PaymentRecoveryOptions? recoveryOptions = null,
@@ -42,11 +45,13 @@ public sealed class PaymentRecoveryService
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(billerAdapters);
         ArgumentNullException.ThrowIfNull(walletOperations);
+        ArgumentNullException.ThrowIfNull(feeCalculation);
 
         _store = store;
         _catalog = catalog;
         _billerAdapters = billerAdapters;
         _walletOperations = walletOperations;
+        _settlement = new PaymentSettlementService(feeCalculation, walletOperations);
         _time = timeProvider ?? TimeProvider.System;
         _processingOptions = processingOptions ?? new PaymentProcessingOptions();
         _recoveryOptions = recoveryOptions ?? new PaymentRecoveryOptions();
@@ -56,23 +61,7 @@ public sealed class PaymentRecoveryService
             ? $"{Environment.MachineName}:{Guid.NewGuid():N}"
             : workerId;
 
-        if (_processingOptions.BillerTimeout <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(processingOptions), "The biller timeout must be greater than zero.");
-        }
-
-        if (_recoveryOptions.LeaseDuration <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(recoveryOptions), "The recovery lease duration must be greater than zero.");
-        }
-
-        if (_recoveryOptions.BatchSize <= 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(recoveryOptions), "The recovery batch size must be greater than zero.");
-        }
+        _recoveryOptions.Validate(_processingOptions);
     }
 
     /// <summary>Finds and processes payments whose persisted next retry is due.</summary>
@@ -92,13 +81,30 @@ public sealed class PaymentRecoveryService
                 break;
             }
 
-            PaymentRecoveryOutcome outcome = await RecoverPaymentAsync(
-                paymentId,
-                cancellationToken);
-
-            if (outcome.Kind != PaymentRecoveryOutcomeKind.NotClaimed)
+            try
             {
-                processed++;
+                PaymentRecoveryOutcome outcome = await RecoverPaymentAsync(
+                    paymentId,
+                    cancellationToken);
+
+                if (outcome.Kind != PaymentRecoveryOutcomeKind.NotClaimed)
+                {
+                    processed++;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Cancellation of the whole sweep must not be hidden.
+                throw;
+            }
+            catch (Exception exception)
+            {
+                // One bad payment must not stop the rest of the batch.
+                _logger.LogError(
+                    exception,
+                    "Payment recovery failed unexpectedly; continuing with the next due payment. PaymentId={PaymentId} WorkerId={WorkerId}",
+                    paymentId,
+                    _workerId);
             }
         }
 
@@ -209,10 +215,8 @@ public sealed class PaymentRecoveryService
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return await RemainUnknownAsync(
-                payment,
-                claimToken,
-                "the biller status query was cancelled.");
+            // The whole sweep is stopping. Preserve normal cancellation.
+            throw;
         }
         catch (Exception exception)
         {
@@ -255,12 +259,23 @@ public sealed class PaymentRecoveryService
             return LostOwnership(payment);
         }
 
-        WalletResult completion = await _walletOperations.CompleteHoldAsync(
-            payment.Id,
-            payment.Amount,
-            payment.FeeAmount,
-            Money.Zero,
-            payment.AgentAccountId);
+        WalletResult completion;
+        try
+        {
+            completion = await _settlement.CompleteHoldAsync(payment);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Hold completion failed during recovery. PaymentId={PaymentId}",
+                payment.Id);
+
+            return await RemainUnknownAsync(
+                payment,
+                claimToken,
+                "the biller confirmed the payment but the charge could not be completed.");
+        }
 
         if (!completion.Succeeded)
         {
@@ -286,6 +301,18 @@ public sealed class PaymentRecoveryService
             failureReason: null,
             now: now);
 
+        var saved = await _store.SaveRecoveryAsync(
+            payment,
+            claimToken,
+            CancellationToken.None);
+
+        if (!saved)
+        {
+            // The transition was not persisted. Do not publish a completion
+            // event for a state that was never stored.
+            return LostOwnership(payment);
+        }
+
         await PublishEventAsync(new PaymentCompletedIntegrationEvent(
             payment.Id,
             payment.AccountId,
@@ -295,18 +322,11 @@ public sealed class PaymentRecoveryService
             payment.TotalAmount.Amount,
             now));
 
-        var saved = await _store.SaveRecoveryAsync(
-            payment,
-            claimToken,
-            CancellationToken.None);
-
-        return saved
-            ? new PaymentRecoveryOutcome(
-                payment.Id,
-                PaymentRecoveryOutcomeKind.Completed,
-                payment.Status,
-                result.Reason)
-            : LostOwnership(payment);
+        return new PaymentRecoveryOutcome(
+            payment.Id,
+            PaymentRecoveryOutcomeKind.Completed,
+            payment.Status,
+            result.Reason);
     }
 
     private async Task<PaymentRecoveryOutcome> FailAndRefundAsync(
@@ -372,6 +392,18 @@ public sealed class PaymentRecoveryService
 
             payment.TransitionTo(PaymentStatus.Refunded, failureReason: null, now: now);
 
+            var saved = await _store.SaveRecoveryAsync(
+                payment,
+                claimToken,
+                CancellationToken.None);
+
+            if (!saved)
+            {
+                // The refund was not persisted. Do not publish a refund event
+                // for a state that was never stored.
+                return LostOwnership(payment);
+            }
+
             await PublishEventAsync(new PaymentRefundedIntegrationEvent(
                 payment.Id,
                 payment.AccountId,
@@ -380,18 +412,11 @@ public sealed class PaymentRecoveryService
                 payment.FailureReason ?? "The payment could not be completed.",
                 now));
 
-            var saved = await _store.SaveRecoveryAsync(
-                payment,
-                claimToken,
-                CancellationToken.None);
-
-            return saved
-                ? new PaymentRecoveryOutcome(
-                    payment.Id,
-                    PaymentRecoveryOutcomeKind.Refunded,
-                    payment.Status,
-                    payment.FailureReason)
-                : LostOwnership(payment);
+            return new PaymentRecoveryOutcome(
+                payment.Id,
+                PaymentRecoveryOutcomeKind.Refunded,
+                payment.Status,
+                payment.FailureReason);
         }
 
         _logger.LogWarning(
@@ -400,8 +425,13 @@ public sealed class PaymentRecoveryService
             release.Failure);
 
         // Keep the payment Failed (not Refunded), schedule another release
-        // attempt, and release ownership so a later worker can continue.
-        payment.ScheduleRefundRetry(_time.GetUtcNow());
+        // attempt while the limit allows it, and release ownership so a later
+        // worker can continue.
+        var retryNow = _time.GetUtcNow();
+        bool willRetry = payment.ScheduleReleaseRetry(
+            retryNow,
+            _recoveryOptions.ReleaseRetryDelay,
+            _recoveryOptions.MaxReleaseAttempts);
         payment.ReleaseRecoveryClaim();
 
         var pendingSaved = await _store.SaveRecoveryAsync(
@@ -409,13 +439,30 @@ public sealed class PaymentRecoveryService
             claimToken,
             CancellationToken.None);
 
-        return pendingSaved
-            ? new PaymentRecoveryOutcome(
+        if (!pendingSaved)
+        {
+            return LostOwnership(payment);
+        }
+
+        if (!willRetry)
+        {
+            _logger.LogError(
+                "Automatic hold release retries are exhausted; payment remains Failed and requires manual intervention. PaymentId={PaymentId} ReleaseAttempts={ReleaseAttempts}",
                 payment.Id,
-                PaymentRecoveryOutcomeKind.RefundPending,
+                payment.ReleaseAttempts);
+
+            return new PaymentRecoveryOutcome(
+                payment.Id,
+                PaymentRecoveryOutcomeKind.ManualInterventionRequired,
                 payment.Status,
-                release.Failure.ToString())
-            : LostOwnership(payment);
+                release.Failure.ToString());
+        }
+
+        return new PaymentRecoveryOutcome(
+            payment.Id,
+            PaymentRecoveryOutcomeKind.RefundPending,
+            payment.Status,
+            release.Failure.ToString());
     }
 
     private async Task<PaymentRecoveryOutcome> RemainUnknownAsync(

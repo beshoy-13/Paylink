@@ -18,7 +18,10 @@ public enum PaymentRecoveryOutcomeKind
     Refunded,
 
     /// <summary>The payment is Failed and another release attempt is scheduled.</summary>
-    RefundPending
+    RefundPending,
+
+    /// <summary>The payment is Failed and automatic release retries are exhausted.</summary>
+    ManualInterventionRequired
 }
 
 public sealed record PaymentRecoveryOutcome(

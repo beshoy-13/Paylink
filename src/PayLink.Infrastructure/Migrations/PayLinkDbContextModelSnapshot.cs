@@ -448,6 +448,11 @@ namespace PayLink.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
+                    b.Property<int>("ReleaseAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<Guid?>("RecoveryClaimToken")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");

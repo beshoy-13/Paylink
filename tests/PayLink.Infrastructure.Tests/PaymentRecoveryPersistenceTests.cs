@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
+using PayLink.Fees;
 using PayLink.Infrastructure.Repositories;
 using PayLink.Payments;
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Events;
 
 namespace PayLink.Infrastructure.Tests;
 
@@ -45,6 +48,11 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
             Assert.Equal(Start, reloaded.UnknownAt);
             Assert.Equal(Start.AddMinutes(5), reloaded.NextRecoveryAt);
             Assert.Null(reloaded.RecoveryClaimToken);
+
+            Hold hold = await reloadDb.Set<Hold>()
+                .AsNoTracking()
+                .SingleAsync(item => item.PaymentId == seeded.PaymentId);
+            Assert.Equal(HoldStatus.Held, hold.Status);
         }
 
         // Before the persisted due time, no query happens.
@@ -165,33 +173,43 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
             return new BillerPaymentResult(BillerPaymentStatus.Succeeded, "REF-1", null);
         };
         var wallet = new RecordingRecoveryWalletOperations();
+        var events = new RecordingRecoveryEventPublisher();
 
-        await using var dbA = postgres.CreateDbContext();
-        await using var dbB = postgres.CreateDbContext();
+        var services = new ServiceCollection();
+        services.AddScoped(_ => postgres.CreateDbContext());
+        services.AddScoped<EfPaymentStore>();
+        services.AddScoped<IPaymentRecoveryStore>(sp => sp.GetRequiredService<EfPaymentStore>());
+        await using var provider = services.BuildServiceProvider();
+        await using var scopeA = provider.CreateAsyncScope();
+        await using var scopeB = provider.CreateAsyncScope();
+
         var serviceA = CreateService(
-            new EfPaymentStore(dbA),
+            scopeA.ServiceProvider.GetRequiredService<IPaymentRecoveryStore>(),
             clock,
             new FakeRecoveryCatalog(seeded.BillerServiceId),
             new RecordingRecoveryAdapterFactory(adapter),
             wallet,
-            leaseDuration: TimeSpan.FromSeconds(10),
-            billerTimeout: TimeSpan.FromMinutes(5),
-            workerId: "worker-a");
+            leaseDuration: TimeSpan.FromSeconds(15),
+            billerTimeout: TimeSpan.FromSeconds(10),
+            workerId: "worker-a",
+            eventPublisher: events);
         var serviceB = CreateService(
-            new EfPaymentStore(dbB),
+            scopeB.ServiceProvider.GetRequiredService<IPaymentRecoveryStore>(),
             clock,
             new FakeRecoveryCatalog(seeded.BillerServiceId),
             new RecordingRecoveryAdapterFactory(adapter),
             wallet,
-            leaseDuration: TimeSpan.FromSeconds(10),
-            billerTimeout: TimeSpan.FromMinutes(5),
-            workerId: "worker-b");
+            leaseDuration: TimeSpan.FromSeconds(15),
+            billerTimeout: TimeSpan.FromSeconds(10),
+            workerId: "worker-b",
+            eventPublisher: events);
 
         Task<PaymentRecoveryOutcome> firstTask = serviceA.RecoverPaymentAsync(seeded.PaymentId);
         await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        // While the lease is valid, no takeover is possible.
-        clock.Advance(TimeSpan.FromSeconds(9));
+        // While the lease is valid, no takeover is possible. The lease is 15
+        // seconds, so stop one second before it expires.
+        clock.Advance(TimeSpan.FromSeconds(14));
         Assert.Equal(
             PaymentRecoveryOutcomeKind.NotClaimed,
             (await serviceB.RecoverPaymentAsync(seeded.PaymentId)).Kind);
@@ -203,20 +221,25 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
         Assert.Equal(PaymentRecoveryOutcomeKind.Completed, second.Kind);
         Assert.Equal(2, adapter.StatusCalls);
         Assert.Equal(1, wallet.CompleteCalls);
+        Assert.Single(events.Events);
 
         // The old worker now returns from the biller, but it no longer owns the
-        // claim and must not change the payment or call the wallet.
+        // claim and must not change the payment, call the wallet or publish events.
         releaseFirst.TrySetResult();
         PaymentRecoveryOutcome first = await firstTask;
         Assert.Equal(PaymentRecoveryOutcomeKind.OwnershipLost, first.Kind);
         Assert.Equal(1, wallet.CompleteCalls);
         Assert.Equal(0, wallet.ReleaseCalls);
+        Assert.Single(events.Events);
 
         await using var verifyDb = postgres.CreateDbContext();
         Payment stored = await verifyDb.Set<Payment>()
             .AsNoTracking()
             .SingleAsync(payment => payment.Id == seeded.PaymentId);
         Assert.Equal(PaymentStatus.Completed, stored.Status);
+        var completedEvent = Assert.IsType<PaymentCompletedIntegrationEvent>(
+            Assert.Single(events.Events));
+        Assert.Equal(seeded.PaymentId, completedEvent.PaymentId);
     }
 
     [Fact]
@@ -370,12 +393,15 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
         IWalletOperations walletOperations,
         TimeSpan? leaseDuration = null,
         TimeSpan? billerTimeout = null,
-        string? workerId = null) =>
+        string? workerId = null,
+        IEventPublisher? eventPublisher = null,
+        int maxReleaseAttempts = 5) =>
         new(
             store,
             catalog,
             adapterFactory,
             walletOperations,
+            new FakeRecoveryFeeCalculation(),
             timeProvider,
             new PaymentProcessingOptions
             {
@@ -383,9 +409,47 @@ public class PaymentRecoveryPersistenceTests(PostgresFixture postgres)
             },
             new PaymentRecoveryOptions
             {
-                LeaseDuration = leaseDuration ?? TimeSpan.FromMinutes(2)
+                LeaseDuration = leaseDuration ?? TimeSpan.FromMinutes(2),
+                MaxReleaseAttempts = maxReleaseAttempts
             },
+            eventPublisher: eventPublisher,
             workerId: workerId);
+
+    private sealed class FakeRecoveryFeeCalculation : IFeeCalculation
+    {
+        public Money CalculateFee(Guid billerServiceId, Money amount) => Money.Zero;
+
+        public Money CalculateAgentCommission(Money fee) => fee * 0.4m;
+    }
+
+    private sealed class RecordingRecoveryEventPublisher : IEventPublisher
+    {
+        private readonly List<object> _events = [];
+
+        public IReadOnlyList<object> Events
+        {
+            get
+            {
+                lock (_events)
+                {
+                    return _events.ToList();
+                }
+            }
+        }
+
+        public Task PublishAsync<TEvent>(
+            TEvent domainEvent,
+            CancellationToken cancellationToken = default)
+            where TEvent : class
+        {
+            lock (_events)
+            {
+                _events.Add(domainEvent);
+            }
+
+            return Task.CompletedTask;
+        }
+    }
 
     private sealed record SeededPayment(Guid PaymentId, Guid BillerServiceId);
 

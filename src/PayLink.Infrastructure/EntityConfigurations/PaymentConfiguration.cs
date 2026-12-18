@@ -45,6 +45,9 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.RecoveryAttempts)
                .HasDefaultValue(0)
                .IsRequired();
+        builder.Property(p => p.ReleaseAttempts)
+               .HasDefaultValue(0)
+               .IsRequired();
         builder.Property(p => p.NextRecoveryAt);
         builder.Property(p => p.RecoveryClaimToken)
                .IsConcurrencyToken();
