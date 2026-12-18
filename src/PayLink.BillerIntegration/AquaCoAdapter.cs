@@ -16,7 +16,9 @@ public sealed class AquaCoAdapter(HttpClient httpClient) : IBillerAdapter
 
     public string BillerCode => "AQUACO";
 
-    public async Task<BillInquiryResult> InquireAsync(BillInquiryRequest request, CancellationToken cancellationToken = default)
+    public async Task<BillInquiryResult> InquireAsync(
+        BillInquiryRequest request,
+        CancellationToken cancellationToken = default)
     {
         XElement body = new("GetBillRequest", new XElement("CustomerNumber", request.Fields[CustomerField]));
 
@@ -35,7 +37,11 @@ public sealed class AquaCoAdapter(HttpClient httpClient) : IBillerAdapter
                 throw new FormatException("Unrecognised bill status.");
             }
 
-            if (!decimal.TryParse(reply.Element("Amount")?.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal amount))
+            if (!decimal.TryParse(
+                reply.Element("Amount")?.Value,
+                NumberStyles.Number,
+                CultureInfo.InvariantCulture,
+                out decimal amount))
             {
                 return new BillInquiryResult(false, Money.Zero, "Biller returned no amount");
             }
@@ -48,7 +54,9 @@ public sealed class AquaCoAdapter(HttpClient httpClient) : IBillerAdapter
         }
     }
 
-    public Task<BillerPaymentResult> PayAsync(BillerPaymentRequest request, CancellationToken cancellationToken = default)
+    public Task<BillerPaymentResult> PayAsync(
+        BillerPaymentRequest request,
+        CancellationToken cancellationToken = default)
     {
         XElement body = new(
             "PayBillRequest",
@@ -59,14 +67,21 @@ public sealed class AquaCoAdapter(HttpClient httpClient) : IBillerAdapter
         return ReadPaymentAsync(body, "PayBillResponse", cancellationToken);
     }
 
-    public Task<BillerPaymentResult> GetStatusAsync(string paymentReference, CancellationToken cancellationToken = default)
+    public Task<BillerPaymentResult> GetStatusAsync(
+        string paymentReference,
+        CancellationToken cancellationToken = default)
     {
-        XElement body = new("GetPaymentStatusRequest", new XElement("PaymentReference", paymentReference));
+        XElement body = new(
+            "GetPaymentStatusRequest",
+            new XElement("PaymentReference", paymentReference));
 
         return ReadPaymentAsync(body, "GetPaymentStatusResponse", cancellationToken);
     }
 
-    private async Task<BillerPaymentResult> ReadPaymentAsync(XElement body, string responseName, CancellationToken cancellationToken)
+    private async Task<BillerPaymentResult> ReadPaymentAsync(
+        XElement body,
+        string responseName,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -80,7 +95,7 @@ public sealed class AquaCoAdapter(HttpClient httpClient) : IBillerAdapter
             {
                 "OK" => new BillerPaymentResult(BillerPaymentStatus.Succeeded, transactionId, null),
                 "REFUSED" => new BillerPaymentResult(BillerPaymentStatus.Refused, null, Describe(errorCode, message)),
-                "NOT_FOUND" => new BillerPaymentResult(BillerPaymentStatus.Refused, null, "Payment not found at biller"),
+                "NOT_FOUND" => new BillerPaymentResult(BillerPaymentStatus.Unknown, null, "Payment status not found at biller"),
                 _ => NoUsableAnswer()
             };
         }
@@ -90,21 +105,33 @@ public sealed class AquaCoAdapter(HttpClient httpClient) : IBillerAdapter
         }
     }
 
-    private async Task<XElement> SendAsync(XElement body, string responseName, CancellationToken cancellationToken)
+    private async Task<XElement> SendAsync(
+        XElement body,
+        string responseName,
+        CancellationToken cancellationToken)
     {
         XDocument envelope = new(new XElement(
             Soap + "Envelope",
             new XAttribute(XNamespace.Xmlns + "soap", Soap),
             new XElement(Soap + "Body", body)));
 
-        using StringContent content = new(envelope.ToString(SaveOptions.DisableFormatting), Encoding.UTF8, "text/xml");
-        using HttpResponseMessage response = await httpClient.PostAsync(Endpoint, content, cancellationToken);
+        using StringContent content = new(
+            envelope.ToString(SaveOptions.DisableFormatting),
+            Encoding.UTF8,
+            "text/xml");
+
+        using HttpResponseMessage response = await httpClient.PostAsync(
+            Endpoint,
+            content,
+            cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
-        XDocument reply = XDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        XDocument reply = XDocument.Parse(
+            await response.Content.ReadAsStringAsync(cancellationToken));
 
-        return reply.Descendants(responseName).FirstOrDefault() ?? throw new FormatException($"Missing {responseName}.");
+        return reply.Descendants(responseName).FirstOrDefault()
+            ?? throw new FormatException($"Missing {responseName}.");
     }
 
     private static string Describe(string? errorCode, string? message) =>
@@ -114,6 +141,6 @@ public sealed class AquaCoAdapter(HttpClient httpClient) : IBillerAdapter
         new(BillerPaymentStatus.Unknown, null, "No usable answer from biller");
 
     private static bool IsBillerFailure(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or XmlException or FormatException or OperationCanceledException
+        (exception is HttpRequestException or XmlException or FormatException or OperationCanceledException)
         && !cancellationToken.IsCancellationRequested;
 }

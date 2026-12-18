@@ -1,10 +1,11 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Payments;
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Events;
 
 namespace PayLink.Payments.Tests;
 
@@ -50,6 +51,12 @@ public class PaymentOrchestratorTests
         Assert.Equal(0, fixture.Wallet.Releases);
         Assert.Equal(1, fixture.Adapter.PayCalls);
         Assert.Equal(1, fixture.Idempotency.Count);
+        var completedEvent = Assert.IsType<PaymentCompletedIntegrationEvent>(
+            Assert.Single(RecordedEvents(fixture).Events));
+        Assert.Equal(outcome.PaymentId, completedEvent.PaymentId);
+        Assert.Equal(BillAmount.Amount, completedEvent.Amount);
+        Assert.Equal(FeeAmount.Amount, completedEvent.Fee);
+        Assert.Equal(TotalAmount.Amount, completedEvent.Total);
 
         Assert.Equal(
             new[]
@@ -59,6 +66,39 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Completed
             },
             fixture.PaymentStore.Saves);
+    }
+
+    [Fact]
+    public async Task PayAsync_AgentSuccess_Credits40PercentCommissionOnCompletion()
+    {
+        var fixture = new Fixture();
+        var agentAccountId = Guid.NewGuid();
+        var command = fixture.Command with { AgentAccountId = agentAccountId };
+
+        var outcome = await fixture.Orchestrator.PayAsync(command);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        var completion = Assert.Single(fixture.Wallet.Completions);
+        Assert.Equal(BillAmount, completion.BillAmount);
+        Assert.Equal(FeeAmount, completion.FeeAmount);
+        Assert.Equal(Money.Of(1.00m), completion.Commission);
+        Assert.Equal(agentAccountId, completion.AgentId);
+    }
+
+    [Fact]
+    public async Task PayAsync_AgentSuccessWithPromotionalZeroFee_CreditsNoCommission()
+    {
+        var fixture = new Fixture();
+        fixture.FeeCalculation.SetFee(Money.Zero);
+        var agentAccountId = Guid.NewGuid();
+        var command = fixture.Command with { AgentAccountId = agentAccountId };
+
+        var outcome = await fixture.Orchestrator.PayAsync(command);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        var completion = Assert.Single(fixture.Wallet.Completions);
+        Assert.Equal(Money.Zero, completion.Commission);
+        Assert.Equal(agentAccountId, completion.AgentId);
     }
 
     [Fact]
@@ -253,6 +293,11 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Refunded
             },
             fixture.PaymentStore.Saves);
+        var refundedEvent = Assert.IsType<PaymentRefundedIntegrationEvent>(
+            Assert.Single(RecordedEvents(fixture).Events));
+        Assert.Equal(outcome.PaymentId, refundedEvent.PaymentId);
+        Assert.Equal(TotalAmount.Amount, refundedEvent.RefundedAmount);
+        Assert.Equal("biller refused", refundedEvent.Reason);
 
         var payment = fixture.Idempotency.FindPayment(outcome.PaymentId!.Value)!.Payment;
         Assert.Equal("biller refused", payment.FailureReason);
@@ -284,6 +329,10 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Unknown
             },
             fixture.PaymentStore.Saves);
+        var processingEvent = Assert.IsType<PaymentProcessingIntegrationEvent>(
+            Assert.Single(RecordedEvents(fixture).Events));
+        Assert.Equal(outcome.PaymentId, processingEvent.PaymentId);
+        Assert.Equal(BillAmount.Amount, processingEvent.Amount);
     }
 
     [Fact]
@@ -403,6 +452,7 @@ public class PaymentOrchestratorTests
                 PaymentStatus.Completed
             },
             fixture.PaymentStore.Saves);
+        Assert.IsType<PaymentCompletedIntegrationEvent>(Assert.Single(RecordedEvents(fixture).Events));
     }
 
     [Fact]
@@ -434,6 +484,19 @@ public class PaymentOrchestratorTests
 
         Assert.Equal(1, fixture.Idempotency.Count);
         Assert.Equal(1, fixture.Adapter.PayCalls);
+    }
+
+    [Fact]
+    public async Task PayAsync_EventPublicationFailure_DoesNotFailCompletedPayment()
+    {
+        var publisher = new RecordingEventPublisher { ThrowOnPublish = true };
+        var fixture = new Fixture(eventPublisher: publisher);
+
+        var outcome = await fixture.Orchestrator.PayAsync(fixture.Command);
+
+        Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
+        Assert.Equal(PaymentStatus.Completed, outcome.Status);
+        Assert.Single(publisher.Events);
     }
 
     [Fact]
@@ -680,7 +743,8 @@ public class PaymentOrchestratorTests
             bool blockHold = false,
             bool hasFeeRule = true,
             WalletResult? completionResult = null,
-            Exception? adapterFactoryException = null)
+            Exception? adapterFactoryException = null,
+            IEventPublisher? eventPublisher = null)
         {
             AccountId = Guid.NewGuid();
             ServiceId = service?.Id ?? Guid.NewGuid();
@@ -705,6 +769,7 @@ public class PaymentOrchestratorTests
                 fraudDecision ?? FraudAssessmentDecision.Allow());
             WalletLocator = new FakeWalletLocator(
                 walletExists ? WalletId : null);
+            EventPublisher = eventPublisher ?? new RecordingEventPublisher();
 
             Orchestrator = new PaymentOrchestrator(
                 new PaymentIdempotencyService(Idempotency),
@@ -719,7 +784,8 @@ public class PaymentOrchestratorTests
                 new PaymentProcessingOptions
                 {
                     BillerTimeout = billerTimeout ?? TimeSpan.FromSeconds(10)
-                });
+                },
+                eventPublisher: EventPublisher);
 
             Command = new PaymentCommand(
                 AccountId,
@@ -739,11 +805,35 @@ public class PaymentOrchestratorTests
         public FakeBillerCatalog Catalog { get; }
         public FakeFraudAssessment Fraud { get; }
         public FakeWalletLocator WalletLocator { get; }
+        public IEventPublisher EventPublisher { get; }
         public PaymentOrchestrator Orchestrator { get; }
         public PaymentCommand Command { get; }
 
         private static BillerServiceInfo DefaultService(Guid id) =>
             new(id, "ELECTROCO", "ELEC-1", true, Money.Of(5m), Money.Of(10_000m));
+    }
+
+    private static RecordingEventPublisher RecordedEvents(Fixture fixture) =>
+        Assert.IsType<RecordingEventPublisher>(fixture.EventPublisher);
+
+    private sealed class RecordingEventPublisher : IEventPublisher
+    {
+        public List<object?> Events { get; } = [];
+        public bool ThrowOnPublish { get; init; }
+
+        public Task PublishAsync<TEvent>(
+            TEvent domainEvent,
+            CancellationToken cancellationToken = default)
+            where TEvent : class
+        {
+            Events.Add(domainEvent);
+            if (ThrowOnPublish)
+            {
+                throw new InvalidOperationException("Simulated event handler failure.");
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeFeeCalculation : IFeeCalculation

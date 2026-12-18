@@ -5,6 +5,7 @@ using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.SharedKernel;
+using PayLink.SharedKernel.Events;
 
 namespace PayLink.Payments;
 
@@ -25,12 +26,15 @@ public sealed class PaymentOrchestrator
     private readonly IBillerCatalog _catalog;
     private readonly IFraudAssessment _fraudAssessment;
     private readonly IWalletOperations _walletOperations;
+    private readonly PaymentSettlementService _settlement;
     private readonly IWalletLocator _walletLocator;
     private readonly IFeeCalculation _feeCalculation;
     private readonly IBillerAdapterFactory _billerAdapters;
     private readonly IPaymentStore _paymentStore;
     private readonly PaymentProcessingOptions _options;
+    private readonly PaymentLimitOptions _limitOptions;
     private readonly ILogger<PaymentOrchestrator> _logger;
+    private readonly IEventPublisher? _eventPublisher;
 
     public PaymentOrchestrator(
         PaymentIdempotencyService idempotency,
@@ -43,7 +47,9 @@ public sealed class PaymentOrchestrator
         IBillerAdapterFactory billerAdapters,
         IPaymentStore paymentStore,
         PaymentProcessingOptions? options = null,
-        ILogger<PaymentOrchestrator>? logger = null)
+        ILogger<PaymentOrchestrator>? logger = null,
+        IEventPublisher? eventPublisher = null,
+        PaymentLimitOptions? limitOptions = null)
     {
         ArgumentNullException.ThrowIfNull(idempotency);
         ArgumentNullException.ThrowIfNull(idempotencyStore);
@@ -60,12 +66,15 @@ public sealed class PaymentOrchestrator
         _catalog = catalog;
         _fraudAssessment = fraudAssessment;
         _walletOperations = walletOperations;
+        _settlement = new PaymentSettlementService(feeCalculation, walletOperations);
         _walletLocator = walletLocator;
         _feeCalculation = feeCalculation;
         _billerAdapters = billerAdapters;
         _paymentStore = paymentStore;
         _options = options ?? new PaymentProcessingOptions();
+        _limitOptions = limitOptions ?? new PaymentLimitOptions();
         _logger = logger ?? NullLogger<PaymentOrchestrator>.Instance;
+        _eventPublisher = eventPublisher;
     }
 
     /// <summary>
@@ -349,15 +358,9 @@ public sealed class PaymentOrchestrator
         Payment payment,
         CancellationToken cancellationToken)
     {
-        // The commission part of the fee is a Fees/Commission concern and is
-        // left at zero for this increment. The hold is completed here so the
-        // successful payment is actually charged.
-        var completion = await _walletOperations.CompleteHoldAsync(
-            payment.Id,
-            payment.Amount,
-            payment.FeeAmount,
-            Money.Zero,
-            payment.AgentAccountId);
+        // Settlement inputs (including commission) are shared with recovery so
+        // both payment flows always charge the hold the same way.
+        var completion = await _settlement.CompleteHoldAsync(payment);
 
         if (!completion.Succeeded)
         {
@@ -371,6 +374,14 @@ public sealed class PaymentOrchestrator
         }
 
         payment.TransitionTo(PaymentStatus.Completed);
+        await PublishEventAsync(new PaymentCompletedIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.Amount.Amount,
+            payment.FeeAmount.Amount,
+            payment.TotalAmount.Amount,
+            DateTimeOffset.UtcNow));
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return null;
@@ -404,6 +415,13 @@ public sealed class PaymentOrchestrator
             if (release.Succeeded)
             {
                 payment.TransitionTo(PaymentStatus.Refunded);
+                await PublishEventAsync(new PaymentRefundedIntegrationEvent(
+                    payment.Id,
+                    payment.AccountId,
+                    GetReference(payment),
+                    payment.TotalAmount.Amount,
+                    payment.FailureReason ?? "The payment could not be completed.",
+                    DateTimeOffset.UtcNow));
                 await _paymentStore.SaveAsync(payment, cancellationToken);
             }
             else
@@ -437,10 +455,43 @@ public sealed class PaymentOrchestrator
         // reconciliation resolves it.
         // Do not store a failure reason for uncertain outcomes.
         payment.TransitionTo(PaymentStatus.Unknown);
+        await PublishEventAsync(new PaymentProcessingIntegrationEvent(
+            payment.Id,
+            payment.AccountId,
+            GetReference(payment),
+            payment.Amount.Amount,
+            DateTimeOffset.UtcNow));
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
         return reason;
     }
+
+    private async Task PublishEventAsync<TEvent>(TEvent domainEvent)
+        where TEvent : class
+    {
+        if (_eventPublisher is null)
+        {
+            _logger.LogWarning(
+                "Payment event was not published because no event publisher is configured. EventType={EventType}",
+                typeof(TEvent).Name);
+            return;
+        }
+
+        try
+        {
+            await _eventPublisher.PublishAsync(domainEvent, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Payment event could not be staged for the outbox; the payment state will still be saved. EventType={EventType}",
+                typeof(TEvent).Name);
+        }
+    }
+
+    private static string GetReference(Payment payment) =>
+        payment.BillerReference ?? payment.Id.ToString("N");
 
     private async Task<ServiceCheck> CheckServiceAsync(
         Guid billerServiceId,
@@ -475,7 +526,7 @@ public sealed class PaymentOrchestrator
     private static PaymentOutcome Invalid(string reason) =>
         new(PaymentOutcomeKind.InvalidRequest, null, null, reason);
 
-    private static bool TryValidate(
+    private bool TryValidate(
         PaymentCommand command,
         out string? reason)
     {
@@ -489,6 +540,10 @@ public sealed class PaymentOrchestrator
                         ? "an idempotency key cannot exceed 255 characters."
                         : command.Amount <= Money.Zero
                             ? "the bill amount must be greater than zero."
+                            : command.Amount < Money.Of(_limitOptions.MinimumSinglePayment)
+                                ? $"the amount is below the {_limitOptions.MinimumSinglePayment:0.00} EGP minimum."
+                            : command.Amount > Money.Of(_limitOptions.MaximumSinglePayment)
+                                ? $"the amount is above the {_limitOptions.MaximumSinglePayment:0.00} EGP maximum."
                             : null;
 
         return reason is not null;

@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using PayLink.Payments;
 
@@ -17,7 +19,8 @@ public class IdempotencyConflictMappingTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.ConfigureTestServices(_ => { });
+            builder.ConfigureTestServices(services =>
+                services.AddLogging(logging => logging.ClearProviders()));
             builder.Configure(app =>
             {
                 app.UseExceptionHandler();

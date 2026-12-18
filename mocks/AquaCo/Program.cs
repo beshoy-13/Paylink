@@ -1,10 +1,20 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Xml;
 using System.Xml.Linq;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 var app = builder.Build();
+
+var behavior = new MockBehavior
+{
+    DelayMinMs = app.Configuration.GetValue("Mock:DelayMinMs", 0),
+    DelayMaxMs = app.Configuration.GetValue("Mock:DelayMaxMs", 0),
+    TimeoutMs = app.Configuration.GetValue("Mock:TimeoutMs", 30000),
+    Mode = Enum.Parse<FailureMode>(app.Configuration.GetValue("Mock:Mode", "None")!, true)
+};
 
 XNamespace soap = "http://schemas.xmlsoap.org/soap/envelope/";
 
@@ -18,8 +28,43 @@ var payments = new ConcurrentDictionary<string, XElement>();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
+app.MapGet("/admin/behavior", () => Results.Ok(behavior));
+
+app.MapPut("/admin/behavior", (BehaviorUpdate update) =>
+{
+    behavior.DelayMinMs = update.DelayMinMs ?? behavior.DelayMinMs;
+    behavior.DelayMaxMs = update.DelayMaxMs ?? behavior.DelayMaxMs;
+    behavior.TimeoutMs = update.TimeoutMs ?? behavior.TimeoutMs;
+    behavior.Mode = update.Mode ?? behavior.Mode;
+
+    return Results.Ok(behavior);
+});
+
 app.MapPost("/aquaco", async Task<IResult> (HttpContext context) =>
 {
+    try
+    {
+        if (behavior.DelayMaxMs > 0)
+        {
+            int delay = Random.Shared.Next(Math.Min(behavior.DelayMinMs, behavior.DelayMaxMs), behavior.DelayMaxMs + 1);
+            await Task.Delay(delay, context.RequestAborted);
+        }
+
+        if (behavior.Mode == FailureMode.Timeout)
+        {
+            await Task.Delay(behavior.TimeoutMs, context.RequestAborted);
+        }
+    }
+    catch (OperationCanceledException)
+    {
+        return Results.Empty;
+    }
+
+    if (behavior.Mode == FailureMode.Error)
+    {
+        return Results.StatusCode(StatusCodes.Status500InternalServerError);
+    }
+
     XDocument request;
 
     try
@@ -111,3 +156,20 @@ string Wrap(XElement response) =>
         new XElement(soap + "Body", response))).ToString(SaveOptions.DisableFormatting);
 
 string Format(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+
+enum FailureMode
+{
+    None,
+    Error,
+    Timeout
+}
+
+class MockBehavior
+{
+    public int DelayMinMs { get; set; }
+    public int DelayMaxMs { get; set; }
+    public int TimeoutMs { get; set; }
+    public FailureMode Mode { get; set; }
+}
+
+record BehaviorUpdate(int? DelayMinMs, int? DelayMaxMs, int? TimeoutMs, FailureMode? Mode);
