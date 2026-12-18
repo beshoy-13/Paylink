@@ -100,7 +100,7 @@ public class WalletController : ControllerBase
         AgentCashTopUpRequest request,
         CancellationToken ct)
     {
-                if (string.IsNullOrWhiteSpace(idempotencyKey)) return MissingKey();
+        if (string.IsNullOrWhiteSpace(idempotencyKey)) return MissingKey();
 
         if (_actor.ActorAccountId is not Guid agentId) return Forbid();
 
