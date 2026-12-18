@@ -22,13 +22,6 @@ internal static class ApiTestHost
         Guid? accountId = null,
         Action<IServiceCollection>? configureServices = null,
         IDictionary<string, string?>? configuration = null) =>
-    public static WebApplicationFactory<Program> CreateFactory(bool authenticate = false, string? role = null,
-            Action<IServiceCollection>? configure = null) =>
-            new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-    public static WebApplicationFactory<Program> CreateFactory(
-        bool authenticate = false,
-        string? role = null,
-        Action<IServiceCollection>? configureServices = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             if (configuration is not null)
@@ -42,10 +35,9 @@ internal static class ApiTestHost
             builder.ConfigureTestServices(services =>
             {
                 services.AddLogging(logging => logging.ClearProviders());
-                configureServices?.Invoke(services);
 
-                //swap services without touching existing tests
-                configure?.Invoke(services);
+                // Swap services without touching existing tests.
+                configureServices?.Invoke(services);
 
                 if (authenticate)
                 {
@@ -66,9 +58,6 @@ internal static class ApiTestHost
                 }
             });
         });
-
-                configureServices?.Invoke(services);
-            }));
 }
 
 internal sealed class IntegrationTestAuthenticationOptions : AuthenticationSchemeOptions

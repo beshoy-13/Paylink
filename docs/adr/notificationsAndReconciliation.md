@@ -1,6 +1,6 @@
 # ADR-0004: Evolve Notifications and Reconciliation to an event-driven style
 
-- **Status:** Accepted (decision). Implementation status: see the last section, update it before submission.
+- **Status:** Accepted, partially implemented.
 - **Date:** 2026-12-18
 - **Deciders:** PayLink team
 - **Related:** ADR-0001, ADR-0002, ADR-0003
@@ -16,7 +16,7 @@ These two modules differ from the payment core:
 
 Both consume outcomes ("a payment completed, failed or became Unknown") and neither needs to answer the customer synchronously.
 
-Under ADR-0002, outcomes are already published as in-process events (`PaymentProcessing`, `PaymentCompleted`, `PaymentRefunded`). Their weakness: if the process stops after the payment state is saved but before the handler runs, the notification is lost.
+Under ADR-0002, outcome facts are represented as module-local events and integration events. RabbitMQ and MassTransit consumers now exist for Notifications. Reconciliation does not yet consume those events or have a durable production payment/repository port.
 
 ## Options considered
 
@@ -28,7 +28,7 @@ Under ADR-0002, outcomes are already published as in-process events (`PaymentPro
 
 ### Option B: Message broker (RabbitMQ with MassTransit) in compose (chosen)
 
-Payments publishes the three events to a broker; Notifications and Reconciliation consume them from their own queues.
+Payments publishes payment outcome integration events to a broker; Notifications consumes them through its own consumers.
 
 - (+) Durable delivery and retry; a slow or failed consumer does not slow payments.
 - (+) Publishers do not change: the event contracts already exist in SharedKernel.
@@ -50,11 +50,11 @@ Payments publishes the three events to a broker; Notifications and Reconciliatio
 
 **Option B.** RabbitMQ with MassTransit in `docker-compose.yml`.
 
-1. `PayLink.Api` wiring publishes `PaymentProcessing`, `PaymentCompleted` and `PaymentRefunded` to the bus after the payment state is saved.
+1. `PayLink.Api` infrastructure publishes `PaymentProcessing`, `PaymentCompleted`, `PaymentFailed` and `PaymentRefunded` integration events to the bus.
 2. A consumer adapter calls the existing `PaymentNotificationHandler`, so Notifications' domain code does not change.
-3. Reconciliation consumes the same outcomes to keep its view current. Settlement files are processed by its nightly job.
-4. The in-process `IEventHandler` path stays available behind a configuration flag as a fallback for tests and local runs.
-5. Consumers are idempotent and failures are retried by the broker; messages that keep failing go to an error queue for support.
+3. Reconciliation settlement processing is implemented in-process. It does not currently have a message-broker consumer or production persistence adapter.
+4. Module-local `IEventHandler` implementations remain the Notification handler-facing path; they are called from MassTransit consumers.
+5. Consumers are idempotent and both broker-level and notification-level retries are configured. The repository's notification retry state determines final `Undelivered` status.
 
 **Event delivery rule.** Because the state is saved first and the event published second, a crash between the two can still lose an event. To close that gap, the publisher should use MassTransit's EF Core outbox. If the outbox is not completed in time, we state this limitation in the report instead of hiding it.
 
@@ -71,15 +71,16 @@ Payments publishes the three events to a broker; Notifications and Reconciliatio
 
 **Tests:** the existing handler tests are unchanged. We add a consumer test with the MassTransit test harness (a published event reaches the handler once, and a duplicate message sends no second notification).
 
-## Implementation status (update before submission)
+## Implementation status
 
-- [x] Event contracts in SharedKernel; `PaymentNotificationHandler` handles them; retries and Undelivered logic tested.
-- [ ] `rabbitmq` service in `docker-compose.yml` with a healthcheck.
-- [ ] MassTransit wiring in `PayLink.Api` and a consumer adapter.
-- [ ] Reconciliation consumer and wiring.
-- [ ] Outbox for reliable publishing.
-
-Tick the boxes only for items that run in `docker compose` on `main`. If the broker work is not finished, change the status to "Accepted, partially implemented" and list what is missing in the report.
+- [x] Payment outcome contracts exist in `src/PayLink.SharedKernel/Events/`.
+- [x] `PaymentNotificationHandler` handles module-local outcome events.
+- [x] `rabbitmq` runs in `docker-compose.yml` with a healthcheck.
+- [x] MassTransit, four Notification consumers and the EF Core bus outbox are wired in Infrastructure.
+- [x] Notification retry and `Undelivered` logic are implemented and tested.
+- [ ] Reconciliation has no RabbitMQ consumer or wiring.
+- [ ] Reconciliation has no production repository or payment-port registration.
+- [ ] Event staging failures are not fully atomic because some publishers catch and swallow staging exceptions.
 
 ## Revisit when
 

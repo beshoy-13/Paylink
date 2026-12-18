@@ -44,7 +44,7 @@ public sealed record PaymentStatusResponse(
 }
 
 [Authorize]
-[Route("api/payments")]
+[Route("api/v1/payments")]
 public sealed class PaymentsController(
     PaymentOrchestrator orchestrator,
     IPaymentQuery paymentQuery) : ApiControllerBase

@@ -14,16 +14,14 @@ namespace PayLink.Api.IntegrationTests;
 
 public sealed class TopUpPersistenceTests : IAsyncLifetime
 {
-    [Obsolete]
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
 
-    [Obsolete]
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
-        _factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin", configure: services =>
+        _factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin", configureServices: services =>
         {
             var old = services.Single(s => s.ServiceType == typeof(DbContextOptions<PayLinkDbContext>));
             services.Remove(old);
@@ -34,7 +32,6 @@ public sealed class TopUpPersistenceTests : IAsyncLifetime
         _client = _factory.CreateClient();
     }
 
-    [Obsolete]
     public async Task DisposeAsync()
     {
         _client.Dispose();

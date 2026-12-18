@@ -91,7 +91,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-api-valid-1"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -101,7 +101,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         Assert.Equal(100m, body.Amount);
         Assert.Equal(2.5m, body.FeeAmount);
         Assert.Equal(102.5m, body.TotalAmount);
-        Assert.Equal($"/api/payments/{body.PaymentId}", response.Headers.Location?.AbsolutePath);
+        Assert.Equal($"/api/v1/payments/{body.PaymentId}", response.Headers.Location?.AbsolutePath);
         Assert.Equal(1, adapter.PayCalls);
 
         await using PayLinkDbContext db = fixture.CreateDbContext();
@@ -126,7 +126,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest($"idem-invalid-amount-{amount}", amount));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -150,7 +150,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
             idempotencyKey = "idem-missing-fields-1"
         };
 
-        using HttpResponseMessage response = await client.PostAsJsonAsync("/api/payments", request);
+        using HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/payments", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         string body = await response.Content.ReadAsStringAsync();
@@ -166,7 +166,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-unknown-service-1", serviceId: Guid.NewGuid().ToString()));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -180,7 +180,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest(
                 "idem-inactive-service-1",
                 serviceId: InactiveAquaCoServiceId,
@@ -201,7 +201,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-insufficient-1"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -228,8 +228,8 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
         object request = ValidRequest("idem-duplicate-same-1");
 
-        using HttpResponseMessage first = await client.PostAsJsonAsync("/api/payments", request);
-        using HttpResponseMessage second = await client.PostAsJsonAsync("/api/payments", request);
+        using HttpResponseMessage first = await client.PostAsJsonAsync("/api/v1/payments", request);
+        using HttpResponseMessage second = await client.PostAsJsonAsync("/api/v1/payments", request);
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, second.StatusCode);
@@ -257,10 +257,10 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage first = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-conflict-1", amount: 100m));
         using HttpResponseMessage second = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-conflict-1", amount: 200m));
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
@@ -283,7 +283,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-refused-1"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -314,7 +314,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-timeout-api-1"));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -337,11 +337,11 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage created = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-get-1"));
         PaymentStatusResponse createdBody = (await created.Content.ReadFromJsonAsync<PaymentStatusResponse>())!;
 
-        using HttpResponseMessage response = await client.GetAsync($"/api/payments/{createdBody.PaymentId}");
+        using HttpResponseMessage response = await client.GetAsync($"/api/v1/payments/{createdBody.PaymentId}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         string json = await response.Content.ReadAsStringAsync();
@@ -364,7 +364,7 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using WebApplicationFactory<Program> factory = CreateFactory(customer.AccountId);
         using HttpClient client = factory.CreateClient();
 
-        using HttpResponseMessage response = await client.GetAsync($"/api/payments/{Guid.NewGuid()}");
+        using HttpResponseMessage response = await client.GetAsync($"/api/v1/payments/{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -382,13 +382,13 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient ownerClient = ownerFactory.CreateClient();
 
         using HttpResponseMessage created = await ownerClient.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-owner-1"));
         PaymentStatusResponse createdBody = (await created.Content.ReadFromJsonAsync<PaymentStatusResponse>())!;
 
         using WebApplicationFactory<Program> otherFactory = CreateFactory(other.AccountId);
         using HttpClient otherClient = otherFactory.CreateClient();
-        using HttpResponseMessage response = await otherClient.GetAsync($"/api/payments/{createdBody.PaymentId}");
+        using HttpResponseMessage response = await otherClient.GetAsync($"/api/v1/payments/{createdBody.PaymentId}");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         string json = await response.Content.ReadAsStringAsync();
@@ -404,9 +404,9 @@ public sealed class PaymentsApiIntegrationTests(PaymentApiIntegrationFixture fix
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage post = await client.PostAsJsonAsync(
-            "/api/payments",
+            "/api/v1/payments",
             ValidRequest("idem-unauth-1"));
-        using HttpResponseMessage get = await client.GetAsync($"/api/payments/{Guid.NewGuid()}");
+        using HttpResponseMessage get = await client.GetAsync($"/api/v1/payments/{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.Unauthorized, post.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, get.StatusCode);

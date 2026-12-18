@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
 
 using PayLink.Accounts;
 using PayLink.Api.Common;
@@ -7,6 +8,7 @@ using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Billers;
+using PayLink.Infrastructure.Persistence;
 using PayLink.Payments;
 using PayLink.SharedKernel;
 
@@ -45,6 +47,13 @@ builder.Services.AddBillerIntegration(builder.Configuration);
 builder.Services.AddBillerCallbacks();
 
 var app = builder.Build();
+
+// Apply pending EF Core migrations automatically.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<PayLinkDbContext>();
+    db.Database.Migrate();
+}
 
 app.UseExceptionHandler();
 

@@ -418,15 +418,10 @@ public sealed class PaymentOrchestrator
         CancellationToken cancellationToken)
     {
         // Confirmed failure: record Failed first, then release the hold and move
-        // to Refunded. ReleaseHoldAsync is a Payments->Accounts port; Accounts owns
-        // the ledger implementation. The port is idempotent by contract.
+        // to Refunded. ReleaseHoldAsync is idempotent by contract (Accounts port).
         payment.TransitionTo(PaymentStatus.Failed, reason);
         await _paymentStore.SaveAsync(payment, cancellationToken);
 
-        // Release the hold. A release failure is an Accounts-owned follow-up
-        // and must not mask the already-confirmed payment failure, so it is
-        // caught here. Event staging is different: if it fails, the refund is
-        // not persisted and the exception propagates.
         WalletResult? release = null;
         try
         {
@@ -434,69 +429,32 @@ public sealed class PaymentOrchestrator
         }
         catch (Exception ex)
         {
+            // Do not mask the confirmed failure; recovery retries the release.
             _logger.LogError(
                 ex,
                 "Hold release after confirmed failure threw. PaymentId={PaymentId}",
                 payment.Id);
         }
 
-        if (release is not null && release.Succeeded)
+        if (release is null || !release.Succeeded)
         {
-            payment.TransitionTo(PaymentStatus.Refunded);
-
-            // Stage the integration event before the save so the payment state
-            // and its outbox message are persisted in one transaction. A failure
-            // here propagates; the refund is not reported as persisted.
-            await PublishEventAsync(new PaymentRefundedIntegrationEvent(
-                payment.Id,
-                payment.AccountId,
-                GetReference(payment),
-                payment.TotalAmount.Amount,
-                payment.FailureReason ?? "The payment could not be completed.",
-                DateTimeOffset.UtcNow));
-
-            if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+            if (release is not null)
             {
                 _logger.LogWarning(
-                    "Payment refund was not persisted; the staged refund event is rolled back. PaymentId={PaymentId}",
-                    payment.Id);
+                    "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
+                    payment.Id,
+                    release.Failure);
             }
-        WalletResult release;
-        try
-        {
-            release = await _walletOperations.ReleaseHoldAsync(payment.Id);
-        }
-        else if (release is not null)
-        {
-            _logger.LogWarning(
-                "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
-                payment.Id,
-                release.Failure);
-        }
-        catch (Exception ex)
-        {
-            // Do not mask the confirmed payment failure. Refund/release is an
-            // Accounts-owned follow-up; leave payment as Failed so reconciliation
-            // or a refund workflow can complete it.
-            _logger.LogError(
-                ex,
-                "Hold release after confirmed failure threw. PaymentId={PaymentId}",
-                payment.Id);
-            await PublishFailedEventAsync(payment);
-            return reason;
-        }
 
-        if (!release.Succeeded)
-        {
-            _logger.LogWarning(
-                "Hold release after confirmed failure did not succeed. PaymentId={PaymentId} Failure={Failure}",
-                payment.Id,
-                release.Failure);
+            // Stay Failed; stage the failed event and save it in one transaction.
             await PublishFailedEventAsync(payment);
+            await _paymentStore.SaveAsync(payment, cancellationToken);
             return reason;
         }
 
         payment.TransitionTo(PaymentStatus.Refunded);
+
+        // Stage the event before the save so state and outbox message commit together.
         await PublishEventAsync(new PaymentRefundedIntegrationEvent(
             payment.Id,
             payment.AccountId,
@@ -504,7 +462,13 @@ public sealed class PaymentOrchestrator
             payment.TotalAmount.Amount,
             payment.FailureReason ?? "The payment could not be completed.",
             DateTimeOffset.UtcNow));
-        await _paymentStore.SaveAsync(payment, cancellationToken);
+
+        if (!await _paymentStore.SaveAsync(payment, cancellationToken))
+        {
+            _logger.LogWarning(
+                "Payment refund was not persisted; the staged refund event is rolled back. PaymentId={PaymentId}",
+                payment.Id);
+        }
 
         return reason;
     }
