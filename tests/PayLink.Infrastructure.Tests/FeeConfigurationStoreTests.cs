@@ -52,7 +52,8 @@ public sealed class FeeConfigurationStoreTests(PostgresFixture postgres) : IAsyn
         Assert.Equal(3.00m, persisted.FixedFee);
         Assert.Equal(persisted.CreatedAt, persisted.UpdatedAt);
 
-        AuditEvent audit = await db.Set<AuditEvent>().SingleAsync(candidate => candidate.EntityId == Service);
+        AuditEvent audit = await db.Set<AuditEvent>().SingleAsync(
+            auditEvent => auditEvent.EntityId == Service && auditEvent.EventType == "FeeConfigurationChanged");
         Assert.Equal(actorId, audit.ActorAccountId);
         Assert.Equal("FeeConfigurationChanged", audit.EventType);
         Assert.Equal("FeeConfiguration", audit.EntityType);
@@ -81,12 +82,12 @@ public sealed class FeeConfigurationStoreTests(PostgresFixture postgres) : IAsyn
         Assert.Equal(4.25m, result.NewFee);
 
         await using PayLinkDbContext verifyDb = postgres.CreateDbContext();
-        FeeConfiguration persisted = await verifyDb.Set<FeeConfiguration>()
-            .SingleAsync(configuration => configuration.BillerServiceId == Service);
+        FeeConfiguration persisted = await verifyDb.Set<FeeConfiguration>().SingleAsync();
         Assert.Equal(4.25m, persisted.FixedFee);
         Assert.Equal(createdAt, persisted.CreatedAt);
         Assert.True(persisted.UpdatedAt >= persisted.CreatedAt);
-        Assert.Equal(2, await verifyDb.Set<AuditEvent>().CountAsync(audit => audit.EntityId == Service));
+        Assert.Equal(2, await verifyDb.Set<AuditEvent>()
+            .CountAsync(auditEvent => auditEvent.EntityId == Service));
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public sealed class FeeConfigurationStoreTests(PostgresFixture postgres) : IAsyn
             .Where(configuration => configuration.BillerServiceId == Service)
             .ToListAsync());
         Assert.Empty(await db.Set<AuditEvent>()
-            .Where(audit => audit.EntityId == Service)
+            .Where(auditEvent => auditEvent.EntityId == Service)
             .ToListAsync());
     }
 
@@ -133,7 +134,7 @@ public sealed class FeeConfigurationStoreTests(PostgresFixture postgres) : IAsyn
             .Where(configuration => configuration.BillerServiceId == Service)
             .ToListAsync());
         Assert.Empty(await db.Set<AuditEvent>()
-            .Where(audit => audit.EntityId == Service)
+            .Where(auditEvent => auditEvent.EntityId == Service)
             .ToListAsync());
     }
 
@@ -153,7 +154,7 @@ public sealed class FeeConfigurationStoreTests(PostgresFixture postgres) : IAsyn
         Assert.Contains(persisted.FixedFee, new[] { 4.00m, 5.00m });
 
         List<AuditEvent> events = await db.Set<AuditEvent>()
-            .Where(audit => audit.EntityId == Service)
+            .Where(auditEvent => auditEvent.EntityId == Service)
             .ToListAsync();
         Assert.Equal(1 + results.Count(result => result.Succeeded), events.Count);
         foreach (AuditEvent audit in events)

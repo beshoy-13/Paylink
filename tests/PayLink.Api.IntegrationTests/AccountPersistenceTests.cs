@@ -16,24 +16,25 @@ namespace PayLink.Api.IntegrationTests;
 
 public sealed class AccountsPersistenceTests : IAsyncLifetime
 {
-    [Obsolete]
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder().WithImage("postgres:16").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17").Build();
     private WebApplicationFactory<Program> _factory = default!;
     private HttpClient _client = default!;
     private static readonly Guid TestActorId = Guid.Parse("b0000000-0000-0000-0000-000000000002");
 
 
-    [Obsolete]
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
-        _factory = ApiTestHost.CreateFactory(
-            authenticate: true,
-            role: "Admin",
-            configuration: new Dictionary<string, string?>
+        _factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin", configureServices: services =>
+        {
+            foreach (var d in services.Where(s => s.ServiceType == typeof(DbContextOptions<PayLinkDbContext>)
+                || s.ServiceType == typeof(IDbContextFactory<PayLinkDbContext>)
+                || s.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration", StringComparison.Ordinal)).ToList())
             {
-                ["ConnectionStrings:PayLink"] = _db.GetConnectionString()
-            });
+                services.Remove(d);
+            }
+            services.AddDbContextFactory<PayLinkDbContext>(o => o.UseNpgsql(_db.GetConnectionString()));
+        });
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -50,7 +51,6 @@ public sealed class AccountsPersistenceTests : IAsyncLifetime
         _client = _factory.CreateClient();
     }
 
-    [Obsolete]
     public async Task DisposeAsync()
     {
         _client.Dispose();

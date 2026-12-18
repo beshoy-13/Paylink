@@ -25,7 +25,7 @@ Payments, Catalog, Fees, Fraud, Accounts, Notifications, Infrastructure, the API
 ## How it was verified
 
 - Tests first: `ElectroCoAdapterTests` was rewritten to the v2 contract and failed, then the adapter was changed and the tests passed (see the commit order below).
-- The full solution test suite passes.
+- A full-solution rerun is not green in the current worktree; `PayLink.Payments.PaymentOrchestrator` contains a syntax error that prevents the Payments and dependent projects from compiling. This report's adapter-specific claim must be re-run after that build issue is fixed.
 - The count of changed files outside the integration, the ElectroCo mock and its tests is shown below.
 
 ## Files changed

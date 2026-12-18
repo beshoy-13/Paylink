@@ -7,12 +7,16 @@ namespace PayLink.Api.IntegrationTests;
 
 internal static class PaymentIntegrationFakes
 {
-    public static IBillerCatalog CatalogFor(Guid serviceId, string billerCode = "ELECTROCO", string serviceCode = "ELEC-1") =>
+    public static IBillerCatalog CatalogFor(
+        Guid serviceId,
+        string billerCode = "ELECTROCO",
+        string serviceCode = "ELEC-1",
+        bool isActive = true) =>
         new FakeBillerCatalog(new BillerServiceInfo(
             serviceId,
             billerCode,
             serviceCode,
-            IsActive: true,
+            IsActive: isActive,
             MinAmount: Money.Of(5m),
             MaxAmount: Money.Of(10_000m)));
 
@@ -81,7 +85,8 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
         string? reason = null,
         string? reference = "REF-TEST-1",
         bool respectCancellation = true,
-        bool waitForRelease = false)
+        bool waitForRelease = false,
+        string billerCode = "ELECTROCO")
     {
         _status = status;
         _delay = delay;
@@ -89,9 +94,10 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
         _reference = reference;
         _respectCancellation = respectCancellation;
         _waitForRelease = waitForRelease;
+        BillerCode = billerCode;
     }
 
-    public string BillerCode => "ELECTROCO";
+    public string BillerCode { get; }
 
     public int PayCalls => Volatile.Read(ref _payCalls);
     public int StatusCalls => Volatile.Read(ref _statusCalls);

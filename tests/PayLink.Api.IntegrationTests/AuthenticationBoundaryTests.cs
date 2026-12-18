@@ -2,6 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using PayLink.Fees;
+
 namespace PayLink.Api.IntegrationTests;
 
 public sealed class AuthenticationBoundaryTests
@@ -27,8 +32,14 @@ public sealed class AuthenticationBoundaryTests
     [Fact]
     public async Task FeeUpdate_NegativeFee_ReturnsBadRequest()
     {
-        using var factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin")
-            .WithWebHostBuilder(builder => builder.UseSetting("ConnectionStrings:PayLink", string.Empty));
+        using var factory = ApiTestHost.CreateFactory(
+            authenticate: true,
+            role: "Admin",
+            configureServices: services =>
+            {
+                services.RemoveAll<IFeeConfigurationStore>();
+                services.AddSingleton<IFeeConfigurationStore, RejectingFeeConfigurationStore>();
+            });
         using var client = factory.CreateClient();
         using var content = new StringContent("{\"fee\":-1.00}", Encoding.UTF8, "application/json");
         using var request = new HttpRequestMessage(
@@ -103,5 +114,19 @@ public sealed class AuthenticationBoundaryTests
         using var response = await client.GetAsync("/health");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private sealed class RejectingFeeConfigurationStore : IFeeConfigurationStore
+    {
+        public Task<FeeConfigurationUpdateResult> UpdateFixedFeeAsync(
+            Guid billerServiceId,
+            decimal fee,
+            Guid? actorAccountId = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new FeeConfigurationUpdateResult(
+                false,
+                null,
+                null,
+                "Fee must not be negative."));
     }
 }

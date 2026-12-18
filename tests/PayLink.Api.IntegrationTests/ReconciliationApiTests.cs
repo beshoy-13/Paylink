@@ -34,7 +34,7 @@ public sealed class ReconciliationApiTests
                 services.RemoveAll<IPaymentReconciliationPort>();
                 services.AddSingleton<IPaymentReconciliationPort>(payments);
                 services.RemoveAll<IPaymentReconciliationStatePort>();
-                services.AddSingleton<IPaymentReconciliationStatePort, NoPaymentReconciliationStatePort>();
+                services.AddSingleton<IPaymentReconciliationStatePort, InMemoryPaymentReconciliationStatePort>();
             });
         using var client = factory.CreateClient();
 
@@ -151,7 +151,7 @@ public sealed class ReconciliationApiTests
                 services.RemoveAll<IReconciliationRepository>();
                 services.AddSingleton<IReconciliationRepository, InMemoryReconciliationRepository>();
                 services.RemoveAll<IPaymentReconciliationStatePort>();
-                services.AddSingleton<IPaymentReconciliationStatePort, NoPaymentReconciliationStatePort>();
+                services.AddSingleton<IPaymentReconciliationStatePort, InMemoryPaymentReconciliationStatePort>();
             });
         using var client = factory.CreateClient();
 
@@ -170,16 +170,7 @@ public sealed class ReconciliationApiTests
         return CreateUploadContent(csv);
     }
 
-    private static MultipartFormDataContent CreateUploadContent(string csv)
-    {
-        var content = new MultipartFormDataContent();
-        content.Add(new StringContent(BillerId.ToString()), "billerId");
-        content.Add(new StringContent("2026-03-20"), "settlementDate");
-        content.Add(new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "settlement.csv");
-        return content;
-    }
-
-    private sealed class NoPaymentReconciliationStatePort : IPaymentReconciliationStatePort
+    private sealed class InMemoryPaymentReconciliationStatePort : IPaymentReconciliationStatePort
     {
         public Task<bool> TryResolveUnknownPaymentAsync(
             Guid paymentId,
@@ -187,6 +178,15 @@ public sealed class ReconciliationApiTests
             ReconciliationPaymentStatus resolvedStatus,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
+    }
+
+    private static MultipartFormDataContent CreateUploadContent(string csv)
+    {
+        var content = new MultipartFormDataContent();
+        content.Add(new StringContent(BillerId.ToString()), "billerId");
+        content.Add(new StringContent("2026-03-20"), "settlementDate");
+        content.Add(new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "settlement.csv");
+        return content;
     }
 
     private sealed class FailedPaymentReconciliationPort : IPaymentReconciliationPort

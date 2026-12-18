@@ -2,7 +2,7 @@
 
 Applies to ADR-0001 to ADR-0004: a hexagonal modular monolith, one PostgreSQL database, ports plus events between modules, and a RabbitMQ broker for Notifications and Reconciliation.
 
-**Evidence status:** the numbers below are targets from the brief and design estimates. Anything marked _measured_ must be filled in from a real run before submission. Do not submit estimates as results.
+**Evidence status:** the numbers below are targets from the brief and design estimates. They are not measured capacity claims. A value is evidence only when produced by a repeatable load test against the running Compose deployment.
 
 ## 1. Performance (target: 100 payments/s sustained for 60 s against the mock billers)
 
@@ -17,7 +17,9 @@ Applies to ADR-0001 to ADR-0004: a hexagonal modular monolith, one PostgreSQL da
 - Balances are computed from the ledger. For a customer with a long history this gets slower, so the load test must use realistic ledger sizes. If it is too slow, the fix is a snapshot or a cached balance entry in the same transaction, never an overwritten balance (FR-5).
 - Notifications no longer run inside the payment request after ADR-0004, so SMS latency does not count.
 
-**How to measure:** k6 or NBomber, 100 requests/s for 60 s, many wallets, ElectroCo mock at normal latency. Record p50, p95, p99, error rate and database CPU. _Measured result: \_\_\_\__
+**How to measure:** k6 or NBomber, 100 requests/s for 60 s, many wallets, ElectroCo mock at normal latency. Record p50, p95, p99, error rate and database CPU.
+
+**Measured result: not measured.** No k6/NBomber script or benchmark run is present in the repository, so this target must not be reported as a measured throughput result.
 
 ## 2. Availability
 

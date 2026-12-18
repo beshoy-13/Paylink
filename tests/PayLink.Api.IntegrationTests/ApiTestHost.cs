@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -15,9 +16,6 @@ internal static class ApiTestHost
 {
     private const string TestAuthenticationScheme = "IntegrationTest";
 
-    // Seeded test account used when a test does not pass its own account id.
-    private static readonly Guid DefaultAccountId = Guid.Parse("b0000000-0000-0000-0000-000000000002");
-
     public static WebApplicationFactory<Program> CreateFactory(
         bool authenticate = false,
         string? role = null,
@@ -26,7 +24,6 @@ internal static class ApiTestHost
         IDictionary<string, string?>? configuration = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            // Tests that need a schema migrate their own container.
             builder.UseSetting("Database:MigrateOnStartup", "false");
 
             if (configuration is not null)
@@ -58,7 +55,7 @@ internal static class ApiTestHost
                             options =>
                             {
                                 options.Role = role;
-                                options.AccountId = accountId ?? DefaultAccountId;
+                                options.AccountId = accountId;
                             });
                 }
             });
@@ -80,7 +77,8 @@ internal sealed class IntegrationTestAuthenticationHandler(
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        List<Claim> claims = [new(ClaimTypes.NameIdentifier, Options.AccountId!.Value.ToString())];
+        string nameIdentifier = Options.AccountId?.ToString() ?? "integration-test-user";
+        List<Claim> claims = [new(ClaimTypes.NameIdentifier, nameIdentifier)];
         if (Options.Role is not null)
         {
             claims.Add(new Claim(ClaimTypes.Role, Options.Role));

@@ -24,13 +24,18 @@ public sealed class FraudStatusApiTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
-        _factory = ApiTestHost.CreateFactory(
-            authenticate: true,
-            role: "Admin",
-            configuration: new Dictionary<string, string?>
+        _factory = ApiTestHost.CreateFactory(authenticate: true, role: "Admin", configureServices: services =>
+        {
+            foreach (var descriptor in services.Where(s =>
+                s.ServiceType == typeof(DbContextOptions<PayLinkDbContext>)
+                || s.ServiceType == typeof(IDbContextFactory<PayLinkDbContext>)
+                || s.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration", StringComparison.Ordinal)).ToList())
             {
-                ["ConnectionStrings:PayLink"] = _db.GetConnectionString()
-            });
+                services.Remove(descriptor);
+            }
+
+            services.AddDbContextFactory<PayLinkDbContext>(options => options.UseNpgsql(_db.GetConnectionString()));
+        });
         using (var scope = _factory.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<PayLinkDbContext>().Database.MigrateAsync();
         _client = _factory.CreateClient();

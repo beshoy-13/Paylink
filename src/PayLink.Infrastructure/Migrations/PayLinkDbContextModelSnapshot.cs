@@ -512,6 +512,7 @@ namespace PayLink.Infrastructure.Migrations
 
                     b.ToTable("notifications", (string)null);
                 });
+
             modelBuilder.Entity("PayLink.Payments.Payment", b =>
                 {
                     b.Property<Guid>("Id")

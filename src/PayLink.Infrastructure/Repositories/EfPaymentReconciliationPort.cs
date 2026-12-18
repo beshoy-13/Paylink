@@ -10,17 +10,21 @@ namespace PayLink.Infrastructure.Repositories;
 
 internal sealed class EfPaymentReconciliationPort(
     PayLinkDbContext db,
-    BillerCatalog catalog) : IPaymentReconciliationPort
+    BillerCatalog catalog,
+    TimeZoneInfo? businessZone = null) : IPaymentReconciliationPort
 {
+    // Settlement files are per Cairo business day, the same day the fraud daily limit uses.
+    private readonly TimeZoneInfo _zone = businessZone ?? TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo");
+
     public async Task<IReadOnlyList<ReconcilablePayment>> GetPaymentsForReconciliationAsync(
         Guid billerId,
         DateOnly settlementDate,
         CancellationToken cancellationToken = default)
     {
-        DateTimeOffset start = new(
-            settlementDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        DateTimeOffset end = new(
-            settlementDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        DateTimeOffset start = new(TimeZoneInfo.ConvertTimeToUtc(
+            settlementDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified), _zone));
+        DateTimeOffset end = new(TimeZoneInfo.ConvertTimeToUtc(
+            settlementDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified), _zone));
 
         List<Payment> payments = await db.Set<Payment>()
             .AsNoTracking()
