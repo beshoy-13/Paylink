@@ -1,0 +1,26 @@
+name: deploy
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Deploy
+        run: ./scripts/deploy.sh
+      - name: Roll back
+        if: failure()
+        run: ./scripts/rollback.sh
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Stop the stack
+        if: always() && runner.environment == 'github-hosted'
+        run: docker compose down

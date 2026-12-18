@@ -8,7 +8,7 @@ namespace PayLink.BillerIntegration.Tests;
 
 public class ElectroCoAdapterTests
 {
-    private const string NotFoundBody = """{"paymentReference":"PAY-1","status":"not_found","billerReference":null,"reason":"Payment not found"}""";
+    private const string NotFoundBody = """{"reference":"PAY-1","result":"NOT_FOUND","transactionId":null,"message":"Payment not found"}""";
 
     private static readonly BillerPaymentRequest Request = new(
         "PAY-1",
@@ -21,22 +21,22 @@ public class ElectroCoAdapterTests
         new Dictionary<string, string> { ["meterNumber"] = "12345" });
 
     [Fact]
-    public async Task PayAsync_SendsPostToPaymentsWithReferenceMeterAndAmount()
+    public async Task PayAsync_SendsPostToV2PaymentsWithReferenceCustomerAndAmount()
     {
         (ElectroCoAdapter adapter, FakeHandler handler) = CreateAdapter(() => Json(SucceededBody));
 
         await adapter.PayAsync(Request);
 
         Assert.Equal(HttpMethod.Post, handler.Method);
-        Assert.Equal("/payments", handler.Path);
+        Assert.Equal("/v2/payments", handler.Path);
         using JsonDocument body = JsonDocument.Parse(handler.Body!);
-        Assert.Equal("PAY-1", body.RootElement.GetProperty("paymentReference").GetString());
-        Assert.Equal("12345", body.RootElement.GetProperty("meterNumber").GetString());
+        Assert.Equal("PAY-1", body.RootElement.GetProperty("reference").GetString());
+        Assert.Equal("12345", body.RootElement.GetProperty("customerNumber").GetString());
         Assert.Equal(350m, body.RootElement.GetProperty("amount").GetDecimal());
     }
 
     [Fact]
-    public async Task PayAsync_BillerSucceeds_ReturnsSucceededWithReference()
+    public async Task PayAsync_BillerSucceeds_ReturnsSucceededWithTransactionId()
     {
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(SucceededBody));
 
@@ -47,10 +47,10 @@ public class ElectroCoAdapterTests
     }
 
     [Fact]
-    public async Task PayAsync_BillerRefuses_ReturnsRefusedWithReason()
+    public async Task PayAsync_BillerRejects_ReturnsRefusedWithMessage()
     {
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(
-            """{"paymentReference":"PAY-1","status":"refused","billerReference":null,"reason":"Meter not found"}"""));
+            """{"reference":"PAY-1","result":"REJECTED","transactionId":null,"message":"Meter not found"}"""));
 
         BillerPaymentResult result = await adapter.PayAsync(Request);
 
@@ -99,14 +99,14 @@ public class ElectroCoAdapterTests
     }
 
     [Fact]
-    public async Task GetStatusAsync_SendsGetToPaymentReference()
+    public async Task GetStatusAsync_SendsGetToV2PaymentReference()
     {
         (ElectroCoAdapter adapter, FakeHandler handler) = CreateAdapter(() => Json(SucceededBody));
 
         await adapter.GetStatusAsync("PAY-1");
 
         Assert.Equal(HttpMethod.Get, handler.Method);
-        Assert.Equal("/payments/PAY-1", handler.Path);
+        Assert.Equal("/v2/payments/PAY-1", handler.Path);
     }
 
     [Fact]
@@ -120,10 +120,10 @@ public class ElectroCoAdapterTests
     }
 
     [Fact]
-    public async Task GetStatusAsync_BillerRefuses_ReturnsRefused()
+    public async Task GetStatusAsync_BillerRejects_ReturnsRefused()
     {
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(
-            """{"paymentReference":"PAY-1","status":"refused","billerReference":null,"reason":"Biller refused"}"""));
+            """{"reference":"PAY-1","result":"REJECTED","transactionId":null,"message":"Biller refused"}"""));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
 
@@ -131,14 +131,11 @@ public class ElectroCoAdapterTests
         Assert.Equal("Biller refused", result.Reason);
     }
 
-    [Theory]
-    [InlineData("accepted")]
-    [InlineData("processing")]
-    [InlineData("pending")]
-    public async Task GetStatusAsync_BillerStillProcessing_ReturnsAccepted(string status)
+    [Fact]
+    public async Task GetStatusAsync_BillerStillProcessing_ReturnsAccepted()
     {
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(
-            $$"""{"paymentReference":"PAY-1","status":"{{status}}","billerReference":null,"reason":"Still processing"}"""));
+            """{"reference":"PAY-1","result":"PENDING","transactionId":null,"message":"Still processing"}"""));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
 
@@ -149,11 +146,12 @@ public class ElectroCoAdapterTests
     [InlineData("unexpected")]
     [InlineData("")]
     [InlineData(null)]
-    public async Task GetStatusAsync_UnknownOrMissingStatus_ReturnsUnknown(string? status)
+    [InlineData("succeeded")]
+    public async Task GetStatusAsync_UnknownMissingOrOldVocabularyResult_ReturnsUnknown(string? resultWord)
     {
-        string body = status is null
-            ? """{"paymentReference":"PAY-1","status":null,"billerReference":null,"reason":null}"""
-            : $$"""{"paymentReference":"PAY-1","status":"{{status}}","billerReference":null,"reason":null}""";
+        string body = resultWord is null
+            ? """{"reference":"PAY-1","result":null,"transactionId":null,"message":null}"""
+            : $$"""{"reference":"PAY-1","result":"{{resultWord}}","transactionId":null,"message":null}""";
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json(body));
 
         BillerPaymentResult result = await adapter.GetStatusAsync("PAY-1");
@@ -213,20 +211,20 @@ public class ElectroCoAdapterTests
     }
 
     [Fact]
-    public async Task InquireAsync_SendsGetToBillsWithMeterNumber()
+    public async Task InquireAsync_SendsGetToV2BillsWithCustomerNumber()
     {
-        (ElectroCoAdapter adapter, FakeHandler handler) = CreateAdapter(() => Json("""{"meterNumber":"12345","amount":350.00}"""));
+        (ElectroCoAdapter adapter, FakeHandler handler) = CreateAdapter(() => Json("""{"customerNumber":"12345","amountDue":350.00}"""));
 
         await adapter.InquireAsync(Inquiry);
 
         Assert.Equal(HttpMethod.Get, handler.Method);
-        Assert.Equal("/bills/12345", handler.Path);
+        Assert.Equal("/v2/bills/12345", handler.Path);
     }
 
     [Fact]
-    public async Task InquireAsync_BillExists_ReturnsAmount()
+    public async Task InquireAsync_BillExists_ReturnsAmountDue()
     {
-        (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json("""{"meterNumber":"12345","amount":350.00}"""));
+        (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json("""{"customerNumber":"12345","amountDue":350.00}"""));
 
         BillInquiryResult result = await adapter.InquireAsync(Inquiry);
 
@@ -257,7 +255,7 @@ public class ElectroCoAdapterTests
     }
 
     [Fact]
-    public async Task InquireAsync_MissingAmount_ReturnsNotFound()
+    public async Task InquireAsync_MissingAmountDue_ReturnsNotFound()
     {
         (ElectroCoAdapter adapter, _) = CreateAdapter(() => Json("{}"));
 
@@ -267,7 +265,7 @@ public class ElectroCoAdapterTests
         Assert.Equal("Biller returned no amount", result.Reason);
     }
 
-    private const string SucceededBody = """{"paymentReference":"PAY-1","status":"succeeded","billerReference":"EC-1","reason":null}""";
+    private const string SucceededBody = """{"reference":"PAY-1","result":"SUCCESS","transactionId":"EC-1","message":null}""";
 
     private static (ElectroCoAdapter Adapter, FakeHandler Handler) CreateAdapter(Func<HttpResponseMessage> respond)
     {
