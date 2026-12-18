@@ -155,9 +155,9 @@ public static class DependencyInjection
 
 
 
-// for reconciliation
-services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
-services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
+        // for reconciliation
+        services.AddScoped<IReconciliationRepository, EfReconciliationRepository>();
+        services.AddScoped<IPaymentReconciliationPort, EfPaymentReconciliationPort>();
         return services;
     }
 }

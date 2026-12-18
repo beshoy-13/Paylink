@@ -5,7 +5,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using PayLink.Accounts;
 using PayLink.Api.Infrastructure;
+using PayLink.Fees;
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Persistence;
 using PayLink.Payments;
@@ -53,21 +55,29 @@ public sealed class ReconciliationStateAuditTests(PaymentIntegrationFixture fixt
             .Build();
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
         services.AddInfrastructure(configuration);
+        services.AddAccountsModule(configuration);
+        services.AddSingleton<IBillerCatalog>(PaymentIntegrationFakes.CatalogFor(Guid.Empty));
+        services.AddSingleton<IFeeCalculation>(PaymentIntegrationFakes.FixedFee(0));
         services.AddReconciliationModule();
         services.RemoveAll<IPaymentReconciliationPort>();
         services.AddScoped<IPaymentReconciliationPort, EmptyPaymentReconciliationPort>();
 
-        using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions
+        await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
             ValidateScopes = true,
             ValidateOnBuild = true
         });
-        using IServiceScope scope = provider.CreateScope();
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
         Assert.Equal(
             "EfReconciliationRepository",
             scope.ServiceProvider.GetRequiredService<IReconciliationRepository>().GetType().Name);
         _ = scope.ServiceProvider.GetRequiredService<IReconciliation>();
+
+        WalletResult hold = await scope.ServiceProvider.GetRequiredService<IWalletOperations>()
+            .PlaceHoldAsync(customer.WalletId, paymentId, payment.TotalAmount);
+        Assert.True(hold.Succeeded);
 
         IPaymentReconciliationStatePort statePort =
             scope.ServiceProvider.GetRequiredService<IPaymentReconciliationStatePort>();
@@ -88,7 +98,8 @@ public sealed class ReconciliationStateAuditTests(PaymentIntegrationFixture fixt
 
         AuditEvent auditEvent = await verifyDb.Set<AuditEvent>()
             .AsNoTracking()
-            .SingleAsync(candidate => candidate.EntityId == paymentId);
+            .SingleAsync(candidate =>
+                candidate.EntityId == paymentId && candidate.EventType == "PaymentStatusChanged");
         Assert.Equal("PaymentStatusChanged", auditEvent.EventType);
         Assert.Equal("Payment", auditEvent.EntityType);
         Assert.Null(auditEvent.ActorAccountId);

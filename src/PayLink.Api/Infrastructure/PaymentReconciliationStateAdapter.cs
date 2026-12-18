@@ -2,8 +2,8 @@ using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
 
-using PayLink.Fees;
 using PayLink.Accounts;
+using PayLink.Fees;
 using PayLink.Infrastructure.Persistence;
 using PayLink.Payments;
 using PayLink.Reconciliation;
