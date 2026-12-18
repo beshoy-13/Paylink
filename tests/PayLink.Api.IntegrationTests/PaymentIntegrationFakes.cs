@@ -1,4 +1,4 @@
-﻿using PayLink.BillerIntegration;
+using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Payments;
 using PayLink.SharedKernel;
@@ -55,7 +55,7 @@ internal sealed class ControllableBillerAdapterFactory(IBillerAdapter adapter) :
     /// the wrong adapter and silently exercise a different biller.
     /// </summary>
     public IBillerAdapter Create(string billerCode)
-        => string.Equals(billerCode, adapter.BillerCode, StringComparison.Ordinal)
+        => string.Equals(billerCode, adapter.BillerCode, StringComparison.OrdinalIgnoreCase)
             ? adapter
             : throw new InvalidOperationException(
                 $"No controllable biller adapter is registered for biller code '{billerCode}'. " +
@@ -70,7 +70,10 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
     private readonly string? _reference;
     private readonly bool _respectCancellation;
     private readonly bool _waitForRelease;
+    private readonly Queue<BillerPaymentResult> _statusResponses = new();
+    private readonly List<string> _statusReferences = [];
     private int _payCalls;
+    private int _statusCalls;
 
     public ControllableBillerAdapter(
         BillerPaymentStatus status,
@@ -91,9 +94,26 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
     public string BillerCode => "ELECTROCO";
 
     public int PayCalls => Volatile.Read(ref _payCalls);
+    public int StatusCalls => Volatile.Read(ref _statusCalls);
+
+    public IReadOnlyList<string> StatusReferences
+    {
+        get
+        {
+            lock (_statusReferences)
+            {
+                return _statusReferences.ToList();
+            }
+        }
+    }
+
+    public Func<string, CancellationToken, Task<BillerPaymentResult>>? OnGetStatus { get; set; }
 
     public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void QueueStatusResponse(BillerPaymentStatus status, string? reason = null, string? reference = null) =>
+        _statusResponses.Enqueue(new BillerPaymentResult(status, reference, reason));
 
     public Task<BillInquiryResult> InquireAsync(BillInquiryRequest request, CancellationToken cancellationToken = default)
         => throw new NotSupportedException();
@@ -121,10 +141,35 @@ internal sealed class ControllableBillerAdapter : IBillerAdapter
         return new BillerPaymentResult(_status, _status == BillerPaymentStatus.Refused ? null : _reference, _reason);
     }
 
-    // TODO(PR 2): when the Unknown-payment re-query workflow is implemented,
-    // GetStatusAsync must return controllable biller-status responses so a test
-    // can drive an Unknown payment to a resolved outcome. PR 1 needs no status
-    // query, so it stays unsupported rather than inventing a fake implementation.
-    public Task<BillerPaymentResult> GetStatusAsync(string paymentReference, CancellationToken cancellationToken = default)
-        => throw new NotSupportedException();
+    public async Task<BillerPaymentResult> GetStatusAsync(string paymentReference, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _statusCalls);
+        lock (_statusReferences)
+        {
+            _statusReferences.Add(paymentReference);
+        }
+
+        if (OnGetStatus is not null)
+        {
+            return await OnGetStatus(paymentReference, cancellationToken);
+        }
+
+        if (_delay > TimeSpan.Zero)
+        {
+            if (_respectCancellation)
+                await Task.Delay(_delay, cancellationToken);
+            else
+                await Task.Delay(_delay);
+        }
+
+        lock (_statusResponses)
+        {
+            if (_statusResponses.Count > 0)
+            {
+                return _statusResponses.Dequeue();
+            }
+        }
+
+        return new BillerPaymentResult(_status, _status == BillerPaymentStatus.Refused ? null : _reference, _reason);
+    }
 }

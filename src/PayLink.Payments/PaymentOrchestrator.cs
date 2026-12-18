@@ -26,6 +26,7 @@ public sealed class PaymentOrchestrator
     private readonly IBillerCatalog _catalog;
     private readonly IFraudAssessment _fraudAssessment;
     private readonly IWalletOperations _walletOperations;
+    private readonly PaymentSettlementService _settlement;
     private readonly IWalletLocator _walletLocator;
     private readonly IFeeCalculation _feeCalculation;
     private readonly IBillerAdapterFactory _billerAdapters;
@@ -65,6 +66,7 @@ public sealed class PaymentOrchestrator
         _catalog = catalog;
         _fraudAssessment = fraudAssessment;
         _walletOperations = walletOperations;
+        _settlement = new PaymentSettlementService(feeCalculation, walletOperations);
         _walletLocator = walletLocator;
         _feeCalculation = feeCalculation;
         _billerAdapters = billerAdapters;
@@ -356,16 +358,9 @@ public sealed class PaymentOrchestrator
         Payment payment,
         CancellationToken cancellationToken)
     {
-        Money commission = payment.AgentAccountId is null
-            ? Money.Zero
-            : _feeCalculation.CalculateAgentCommission(payment.FeeAmount);
-
-        var completion = await _walletOperations.CompleteHoldAsync(
-            payment.Id,
-            payment.Amount,
-            payment.FeeAmount,
-            commission,
-            payment.AgentAccountId);
+        // Settlement inputs (including commission) are shared with recovery so
+        // both payment flows always charge the hold the same way.
+        var completion = await _settlement.CompleteHoldAsync(payment);
 
         if (!completion.Succeeded)
         {
