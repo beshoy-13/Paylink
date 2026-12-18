@@ -440,8 +440,35 @@ namespace PayLink.Infrastructure.Migrations
                     b.Property<decimal>("FeeAmount")
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<DateTimeOffset?>("NextRecoveryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RecoveryAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("ReleaseAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<Guid?>("RecoveryClaimToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RecoveryClaimedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("RecoveryLeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("TotalAmount")
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset?>("UnknownAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("_state")
                         .IsRequired()
@@ -454,6 +481,8 @@ namespace PayLink.Infrastructure.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("BillerServiceId");
+
+                    b.HasIndex("NextRecoveryAt");
 
                     b.ToTable("payments", (string)null);
                 });

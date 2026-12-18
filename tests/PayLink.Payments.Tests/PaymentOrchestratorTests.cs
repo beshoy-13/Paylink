@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 
 using PayLink.Accounts;
 using PayLink.BillerIntegration;
@@ -79,6 +79,8 @@ public class PaymentOrchestratorTests
 
         Assert.Equal(PaymentOutcomeKind.Completed, outcome.Kind);
         var completion = Assert.Single(fixture.Wallet.Completions);
+        Assert.Equal(BillAmount, completion.BillAmount);
+        Assert.Equal(FeeAmount, completion.FeeAmount);
         Assert.Equal(Money.Of(1.00m), completion.Commission);
         Assert.Equal(agentAccountId, completion.AgentId);
     }
