@@ -19,16 +19,16 @@ var payments = new ConcurrentDictionary<string, PaymentResponse>();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-app.MapGet("/bills/{meterNumber}", (string meterNumber) =>
-    bills.TryGetValue(meterNumber, out decimal amount)
-        ? Results.Ok(new BillResponse(meterNumber, amount))
+app.MapGet("/v2/bills/{customerNumber}", (string customerNumber) =>
+    bills.TryGetValue(customerNumber, out decimal amountDue)
+        ? Results.Ok(new BillResponse(customerNumber, amountDue))
         : Results.NotFound());
 
-app.MapPost("/payments", async (PaymentRequest request) =>
+app.MapPost("/v2/payments", async (PaymentRequest request) =>
 {
-    PaymentResponse response = payments.GetOrAdd(request.PaymentReference, _ => Process(request));
+    PaymentResponse response = payments.GetOrAdd(request.Reference, _ => Process(request));
 
-    if (request.MeterNumber == SlowMeter)
+    if (request.CustomerNumber == SlowMeter)
     {
         await Task.Delay(slowDelay);
     }
@@ -36,40 +36,40 @@ app.MapPost("/payments", async (PaymentRequest request) =>
     return Results.Ok(response);
 });
 
-app.MapGet("/payments/{paymentReference}", (string paymentReference) =>
-    payments.TryGetValue(paymentReference, out PaymentResponse? response)
+app.MapGet("/v2/payments/{reference}", (string reference) =>
+    payments.TryGetValue(reference, out PaymentResponse? response)
         ? Results.Ok(response)
         : Results.Json(
-            new PaymentResponse(paymentReference, "not_found", null, "Payment not found"),
+            new PaymentResponse(reference, "NOT_FOUND", null, "Payment not found"),
             statusCode: StatusCodes.Status404NotFound));
 
 app.Run();
 
 PaymentResponse Process(PaymentRequest request)
 {
-    if (!bills.TryGetValue(request.MeterNumber, out decimal amount))
+    if (!bills.TryGetValue(request.CustomerNumber, out decimal amountDue))
     {
-        return Refuse(request, "Meter not found");
+        return Reject(request, "Meter not found");
     }
 
-    if (request.MeterNumber == RefusedMeter)
+    if (request.CustomerNumber == RefusedMeter)
     {
-        return Refuse(request, "Payment refused by biller");
+        return Reject(request, "Payment refused by biller");
     }
 
-    if (request.Amount != amount)
+    if (request.Amount != amountDue)
     {
-        return Refuse(request, "Amount does not match the bill");
+        return Reject(request, "Amount does not match the bill");
     }
 
-    return new PaymentResponse(request.PaymentReference, "succeeded", $"EC-{Guid.NewGuid():N}", null);
+    return new PaymentResponse(request.Reference, "SUCCESS", $"EC-{Guid.NewGuid():N}", null);
 }
 
-static PaymentResponse Refuse(PaymentRequest request, string reason) =>
-    new(request.PaymentReference, "refused", null, reason);
+static PaymentResponse Reject(PaymentRequest request, string message) =>
+    new(request.Reference, "REJECTED", null, message);
 
-record BillResponse(string MeterNumber, decimal Amount);
+record BillResponse(string CustomerNumber, decimal AmountDue);
 
-record PaymentRequest(string PaymentReference, string MeterNumber, decimal Amount);
+record PaymentRequest(string Reference, string CustomerNumber, decimal Amount);
 
-record PaymentResponse(string PaymentReference, string Status, string? BillerReference, string? Reason);
+record PaymentResponse(string Reference, string Result, string? TransactionId, string? Message);

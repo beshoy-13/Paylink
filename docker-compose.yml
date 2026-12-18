@@ -50,6 +50,7 @@ services:
 
   api:
     build: .
+    image: paylink-api:${API_IMAGE_TAG:-latest}
     depends_on:
       db:
         condition: service_healthy
