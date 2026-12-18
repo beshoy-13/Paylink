@@ -10,6 +10,7 @@ using PayLink.Accounts;
 using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Fraud;
+using PayLink.Infrastructure.Bootstrap;
 using PayLink.Infrastructure.Events;
 using PayLink.Infrastructure.Fees;
 using PayLink.Infrastructure.Notifications;
@@ -38,6 +39,7 @@ public static class DependencyInjection
         {
             options.UseNpgsql(connectionString);
         });
+        services.AddScoped<AdminAccountSeeder>();
 
         // each request gets its own database connection
         services.AddScoped<IAccountRepository, EfAccountRepository>();
