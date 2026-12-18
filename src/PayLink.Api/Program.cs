@@ -6,6 +6,7 @@ using PayLink.BillerIntegration;
 using PayLink.Fees;
 using PayLink.Infrastructure;
 using PayLink.Infrastructure.Billers;
+using PayLink.Infrastructure.Bootstrap;
 using PayLink.SharedKernel;
 
 using Swashbuckle.AspNetCore.SwaggerUI;
@@ -37,6 +38,8 @@ builder.Services.AddBillerIntegration(builder.Configuration);
 builder.Services.AddBillerCallbacks();
 
 var app = builder.Build();
+
+await app.Services.MigrateAndSeedAsync(builder.Configuration);
 
 app.UseExceptionHandler();
 
