@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using PayLink.Accounts;
+using PayLink.Api.Common;
 using PayLink.Api.Infrastructure;
 using PayLink.Fees;
 using PayLink.Infrastructure;
@@ -58,6 +59,8 @@ public sealed class ReconciliationStateAuditTests(PaymentIntegrationFixture fixt
         services.AddSingleton<IConfiguration>(configuration);
         services.AddInfrastructure(configuration);
         services.AddAccountsModule(configuration);
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentActor, HttpCurrentActor>();
         services.AddSingleton<IBillerCatalog>(PaymentIntegrationFakes.CatalogFor(Guid.Empty));
         services.AddSingleton<IFeeCalculation>(PaymentIntegrationFakes.FixedFee(0));
         services.AddReconciliationModule();
