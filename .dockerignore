@@ -1,5 +1,13 @@
 **/bin
 **/obj
 .git
-docs
 .github
+.env
+.env.*
+!.env.example
+docs
+tests
+mocks
+scripts
+coverage
+**/TestResults
